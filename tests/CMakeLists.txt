@@ -398,14 +398,14 @@ sunshine_add_test_target(
 sunshine_add_test_target(
     NAME test_fast_xr_microphone
     CATEGORY FAST
-    TEST_SOURCES unit/test_xr_microphone.cpp
-    LINK_LIBRARIES Threads::Threads)
+    TEST_SOURCES tests_main.cpp unit/test_xr_microphone.cpp
+    LINK_LIBRARIES GTest::gtest Threads::Threads)
 
 sunshine_add_test_target(
     NAME test_fast_xr_gaze
     CATEGORY FAST
-    TEST_SOURCES unit/test_xr_gaze.cpp
-    LINK_LIBRARIES Threads::Threads)
+    TEST_SOURCES tests_main.cpp unit/test_xr_gaze.cpp
+    LINK_LIBRARIES GTest::gtest Threads::Threads)
 
 sunshine_add_test_target(
     NAME test_fast_vhf_gamepad_recovery
