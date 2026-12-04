@@ -68,6 +68,7 @@ extern "C" {
 #include "steam_controller_protocol.h"
 #include "stream.h"
 #include "xr_gaze.h"
+#include "xr_microphone.h"
 #include "stream_broadcast_runtime.h"
 #include "sync.h"
 #include "system_tray.h"
@@ -642,6 +643,10 @@ namespace stream {
   };
 
   struct session_t {
+#ifdef _WIN32
+    std::unique_ptr<xr_mic::receiver_t> microphone;
+    std::atomic_bool microphone_authorized {false};
+#endif
     std::shared_ptr<void> display_power_guard;
     std::shared_ptr<void> audio_context_guard;
     std::shared_ptr<void> normal_display_capture;
@@ -1165,6 +1170,16 @@ namespace stream {
     // If we are using the encrypted control stream protocol, drop any messages that come off the wire unencrypted
     if (session->config.controlProtocolType == 13 && !reinjected && type != packetTypes[IDX_ENCRYPTED]) {
       BOOST_LOG(error) << "Dropping unencrypted message on encrypted control stream: "sv << util::hex(type).to_string_view();
+      return;
+    }
+
+    if (type == xr_mic::packet_type) {
+#ifdef _WIN32
+      if (reinjected && session->microphone && xr_mic::enabled.load() &&
+          session->microphone_authorized.load()) {
+        session->microphone->receive(payload);
+      }
+#endif
       return;
     }
 
@@ -3980,6 +3995,11 @@ namespace stream {
     bool update_device_info(session_t &session, const std::string &name, const crypto::PERM &newPerm) {
       input::update_guide_button_permissions(session.input, newPerm);
       session.permission = newPerm;
+#ifdef _WIN32
+      if (!(newPerm & crypto::PERM::launch)) {
+        session.microphone_authorized.store(false);
+      }
+#endif
       std::string device_name;
       {
         std::lock_guard lg {session.metadata_mutex};
@@ -4486,6 +4506,16 @@ namespace stream {
       // a distinct row in the session_history database.
       session->history_uuid = uuid_util::uuid_t::generate().string();
       session->permission = launch_session.perm;
+#ifdef _WIN32
+      if (launch_session.mic_opus_accepted && xr_mic::enabled.load()) {
+        try {
+          session->microphone = std::make_unique<xr_mic::receiver_t>();
+          session->microphone_authorized.store((launch_session.perm & crypto::PERM::launch) != crypto::PERM::_no);
+        } catch (const std::system_error &e) {
+          BOOST_LOG(warning) << "XR: microphone worker unavailable: " << e.what();
+        }
+      }
+#endif
 
       session->do_cmds = std::move(launch_session.client_do_cmds);
       session->undo_cmds = std::move(launch_session.client_undo_cmds);

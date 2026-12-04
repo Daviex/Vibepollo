@@ -37,6 +37,7 @@
 #include "amf/amf_config_policy.h"
 #include "amf/amf_lifecycle.h"
 #include "config.h"
+#include "xr_microphone.h"
 #include "control_peer_timeout.h"
 #include "virtual_display_scale.h"
 #include "config_key.h"
@@ -2152,6 +2153,10 @@ namespace config {
     string_restricted_f(vars, "audio_format", audio.format, {"opus"sv, "ac3"sv, "eac3"sv});
     bool_f(vars, "high_quality_audio", audio.high_quality_audio);
     bool_f(vars, "audio_sink_capture_only", audio.sink_capture_only);
+    bool xr_microphone = false;
+#ifdef _WIN32
+    bool_f(vars, "xr_microphone", xr_microphone);
+#endif
     bool_f(vars, "install_steam_audio_drivers", audio.install_steam_drivers);
     bool_f(vars, "keep_sink_default", audio.keep_default);
     bool_f(vars, "auto_capture_sink", audio.auto_capture);
@@ -2451,6 +2456,7 @@ namespace config {
 
     // Publish the completed timeout after configuration parsing and side effects succeed.
     // A pending CONNECT can keep using the last completed policy during apply.
+    xr_mic::enabled.store(xr_microphone);
     g_control_peer_timeout_ms.store(static_cast<std::uint32_t>(control_peer_timeout.count()), std::memory_order_release);
 
     // Publish only after parsing and apply_config side effects succeed. Reset
@@ -2766,6 +2772,7 @@ namespace config {
         // Stream audio/video and display automation
         "audio_sink",
         "audio_sink_capture_only",
+        "xr_microphone",
         "virtual_sink",
         "stream_audio",
         "adapter_name",

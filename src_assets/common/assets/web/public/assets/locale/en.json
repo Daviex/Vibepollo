@@ -1036,6 +1036,8 @@
     "vk_tune_ll": "Low Latency",
     "vk_tune_lossless": "Lossless",
     "vk_tune_ull": "Ultra Low Latency",
+    "xr_microphone": "Steam Frame microphone via VB-CABLE",
+    "xr_microphone_desc": "Allow game clients with launch permission to send microphone audio over encrypted control. Requires VB-Audio Virtual Cable and microphone sharing in Moonlight. Select CABLE Output as the microphone in the game.",
     "virtual_sink": "Virtual Sink",
     "virtual_sink_desc": "Manually specify a virtual audio device to use. If unset, the device is chosen automatically. We strongly recommend leaving this field blank to use automatic device selection!",
     "virtual_sink_placeholder": "Steam Streaming Speakers",

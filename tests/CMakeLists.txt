@@ -396,6 +396,12 @@ sunshine_add_test_target(
     LINK_LIBRARIES OpenSSL::Crypto nlohmann_json::nlohmann_json)
 
 sunshine_add_test_target(
+    NAME test_fast_xr_microphone
+    CATEGORY FAST
+    TEST_SOURCES unit/test_xr_microphone.cpp
+    LINK_LIBRARIES Threads::Threads)
+
+sunshine_add_test_target(
     NAME test_fast_xr_gaze
     CATEGORY FAST
     TEST_SOURCES unit/test_xr_gaze.cpp

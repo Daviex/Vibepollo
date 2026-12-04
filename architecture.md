@@ -45,6 +45,22 @@ The log marker `gaze-roi` identifies the active encoder path. Verify visual
 quality and latency separately with a live session. This does not change
 OpenXR compositor foveation.
 
+### Steam Frame microphone on Windows
+
+The host Audio setting xr_microphone defaults to off. When enabled, a game
+client with launch permission can accept the SDP attribute
+x-ss-audio[0].micOpus:1 over encrypted control protocol 13 with SS_ENC_CONTROL_V2.
+Encrypted message 0x5511 contains a little-endian 16-bit sequence and a single
+20 ms mono Opus packet at 48 kHz (1 to 400 bytes). The control thread copies
+into a four-packet queue, discarding duplicates and the oldest data on overflow.
+A session worker drops packets older than 100 ms and decodes into WASAPI.
+
+Install VB-Audio Virtual Cable separately. Only CABLE Input (VB-Audio Virtual
+Cable) is opened for rendering. Choose CABLE Output as the game microphone.
+No Windows defaults are changed and there is no fallback to speakers. A
+missing device leaves the game stream active. Disabling the host option stops
+forwarding. A new session is needed to negotiate microphone sharing again.
+
 ## 2) Repository layout (what lives where)
 
 ### Core daemon (C++)

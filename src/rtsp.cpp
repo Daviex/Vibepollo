@@ -53,6 +53,7 @@ extern "C" {
 #include "rtsp_pending_policy.h"
 #include "stream.h"
 #include "xr_gaze.h"
+#include "xr_microphone.h"
 #include "sync.h"
 #include "thread_pool.h"
 #include "video.h"
@@ -219,6 +220,8 @@ namespace rtsp_stream {
     snapshot->client_uuid = client_uuid;
     snapshot->client_name = client_name;
     snapshot->gaze_roi_offered = gaze_roi_offered;
+    snapshot->mic_opus_offered = mic_opus_offered;
+    snapshot->mic_opus_accepted = mic_opus_accepted;
     snapshot->audio_codec_offered = audio_codec_offered;
     snapshot->device_name = device_name;
     snapshot->input_only = input_only;
@@ -2151,6 +2154,13 @@ namespace rtsp_stream {
       ss << "a=" << xr_gaze::attribute << ":1"sv << std::endl;
     }
 
+    session->mic_opus_offered = xr_mic::enabled.load() && !session->input_only &&
+                                session->role == remote_session::role_e::game &&
+                                (session->perm & crypto::PERM::launch) != crypto::PERM::_no;
+    if (session->mic_opus_offered) {
+      ss << "a=" << xr_mic::attribute << ":1"sv << std::endl;
+    }
+
     // Always request new control stream encryption if the client supports it
     uint32_t encryption_flags_supported = SS_ENC_CONTROL_V2 | SS_ENC_AUDIO;
     uint32_t encryption_flags_requested = SS_ENC_CONTROL_V2;
@@ -2441,6 +2451,13 @@ namespace rtsp_stream {
         config.monitor.gaze_roi = std::make_shared<xr_gaze::state_t>();
         BOOST_LOG(info) << "XR: encrypted gaze ROI negotiated";
       }
+
+      const auto mic = args.find(xr_mic::attribute);
+      session->mic_opus_accepted = mic != args.end() &&
+        xr_mic::negotiated(session->mic_opus_offered && xr_mic::enabled.load(), mic->second,
+                           config.controlProtocolType == 13 && (config.encryptionFlagsEnabled & SS_ENC_CONTROL_V2),
+                           !config.monitor.input_only && session->role == remote_session::role_e::game,
+                           (session->perm & crypto::PERM::launch) != crypto::PERM::_no);
 
       // Validate that clientRefreshRateX100 is consistent with maxFPS.
       // Some clients send a stale or incorrect clientRefreshRateX100 (e.g. 6000 = 60fps)
