@@ -3,10 +3,10 @@ name: Deploy GitHub Pages
 permissions: {}
 
 on:
-  push:
-    branches:
-      - master
-      - arch-repo
+#  push:
+#    branches:
+#      - master
+#      - arch-repo
   workflow_dispatch:
 
 concurrency:

@@ -3,8 +3,8 @@ name: Daily prerelease
 permissions: {}
 
 on:
-  schedule:
-    - cron: '32 6 * * *'
+#  schedule:
+#    - cron: '32 6 * * *'
   workflow_dispatch:
     inputs:
       publish:

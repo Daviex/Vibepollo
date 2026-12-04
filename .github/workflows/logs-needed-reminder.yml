@@ -3,16 +3,17 @@ name: Logs Needed Reminder
 permissions: {}
 
 on:
-  issues:
-    types:
-      - opened
-      - edited
-      - reopened
-      - labeled
-  issue_comment:
-    types:
-      - created
-      - edited
+  workflow_dispatch:
+#  issues:
+#    types:
+#      - opened
+#      - edited
+#      - reopened
+#      - labeled
+#  issue_comment:
+#    types:
+#      - created
+#      - edited
 
 jobs:
   comment:

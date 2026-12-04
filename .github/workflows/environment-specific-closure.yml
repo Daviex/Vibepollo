@@ -3,9 +3,10 @@ name: Environment-Specific Issue Closure
 permissions: {}
 
 on:
-  issues:
-    types:
-      - labeled
+  workflow_dispatch:
+#  issues:
+#    types:
+#      - labeled
 
 jobs:
   close:

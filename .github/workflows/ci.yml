@@ -21,16 +21,16 @@ on:
         description: Use the local Windows and Linux release runners
         type: boolean
         default: false
-  push:
-    branches:
-      - '**'
-    tags:
-      - '*'
-  pull_request:
-    branches:
-      - main
-      - master
-      - canary
+#  push:
+#    branches:
+#      - '**'
+#    tags:
+#      - '*'
+#  pull_request:
+#    branches:
+#      - main
+#      - master
+#      - canary
 
 concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"

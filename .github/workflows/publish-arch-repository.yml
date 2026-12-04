@@ -3,9 +3,9 @@ name: Publish signed Arch repository
 permissions: {}
 
 on:
-  schedule:
-    # Also covers stable releases published with GITHUB_TOKEN, which cannot trigger a release event.
-    - cron: '43 * * * *'
+#  schedule:
+#    # Also covers stable releases published with GITHUB_TOKEN, which cannot trigger a release event.
+#    - cron: '43 * * * *'
   workflow_dispatch:
     inputs:
       release_tag:
