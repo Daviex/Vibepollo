@@ -2748,6 +2748,7 @@ namespace video {
   // permanently opt later streams out of the preferred implementation.
   std::atomic_bool native_amf_probe_retry_allowed {false};
 #endif
+  std::atomic_bool native_gaze_roi_available {false};
   int active_hevc_mode;
   int active_av1_mode;
   std::atomic_int active_pyrowave_mode {0};
@@ -7803,6 +7804,7 @@ namespace video {
     // Publish the new encoder only after the probe has fully succeeded,
     // so concurrent capture threads never observe a null chosen_encoder.
     chosen_encoder = new_encoder;
+    native_gaze_roi_available.store(dynamic_cast<const encoder_platform_formats_nvenc *>(new_encoder->platform_formats.get()) != nullptr);
     restore_previous_probe_state.disable();
     return 0;
   }

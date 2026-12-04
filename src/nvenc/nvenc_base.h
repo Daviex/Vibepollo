@@ -192,6 +192,9 @@ namespace nvenc {
     NVENCSTATUS last_nvenc_status = NV_ENC_SUCCESS;
 
   private:
+    bool create_encoder_once(const nvenc_config &config, const video::config_t &client_config,
+                             const nvenc_colorspace_t &colorspace, NV_ENC_BUFFER_FORMAT buffer_format,
+                             const SS_HDR_METADATA *initial_hdr_metadata);
     NV_ENC_OUTPUT_PTR output_bitstream = nullptr;
 
     struct {
@@ -206,6 +209,8 @@ namespace nvenc {
     // saved_init_params.encodeConfig points at current_enc_config.
     NV_ENC_INITIALIZE_PARAMS saved_init_params {};
     NV_ENC_CONFIG current_enc_config {};
+    std::shared_ptr<xr_gaze::state_t> gaze_roi;
+    std::vector<int8_t> gaze_map;
 
     bool hdr_metadata_valid = false;
     SS_HDR_METADATA hdr_metadata {};

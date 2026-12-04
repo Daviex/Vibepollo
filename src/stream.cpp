@@ -67,6 +67,7 @@ extern "C" {
 #include "session_history.h"
 #include "steam_controller_protocol.h"
 #include "stream.h"
+#include "xr_gaze.h"
 #include "stream_broadcast_runtime.h"
 #include "sync.h"
 #include "system_tray.h"
@@ -1164,6 +1165,13 @@ namespace stream {
     // If we are using the encrypted control stream protocol, drop any messages that come off the wire unencrypted
     if (session->config.controlProtocolType == 13 && !reinjected && type != packetTypes[IDX_ENCRYPTED]) {
       BOOST_LOG(error) << "Dropping unencrypted message on encrypted control stream: "sv << util::hex(type).to_string_view();
+      return;
+    }
+
+    if (type == xr_gaze::packet_type) {
+      if (reinjected && session->config.monitor.gaze_roi) {
+        session->config.monitor.gaze_roi->receive(payload, xr_gaze::clock::now());
+      }
       return;
     }
 

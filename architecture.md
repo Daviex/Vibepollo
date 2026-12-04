@@ -22,6 +22,29 @@ At runtime, Sunshine is fundamentally a set of long-lived service threads (HTTP 
 
 ---
 
+### Steam Frame gaze ROI on classic streaming
+
+The native NVENC path advertises `a=x-ss-video[0].gazeRoi:1` during DESCRIBE.
+ANNOUNCE must accept that attribute explicitly for H.264 or HEVC with encrypted
+control protocol 13 and `SS_ENC_CONTROL_V2`. The sender must opt in. Input-only,
+AV1, PyroWave, FFmpeg encoders and WebRTC do not use this feature.
+
+Encrypted control message `0x5510` holds four little-endian 16-bit words,
+sequence, valid flag (0 or 1), x and y. Coordinates span the decoded video
+from 0 through 65535, with (0,0) at top left. The receiver keeps one sample per
+session, rejects duplicate and backward sequence numbers across wrap, and
+zeroes the map immediately on invalidation or after 250 ms without fresh data.
+The host neither records nor logs coordinates. No gaze is attached to a shared
+capture surface.
+
+The encoder uses signed QP offsets from -5 in the center to 0 outside a
+radius of 23% of the shorter video dimension. Rate control retains the original
+bitrate target. NVENC adaptive quantization is disabled only in this mode.
+If initialization fails, the encoder retries with its ordinary settings.
+The log marker `gaze-roi` identifies the active encoder path. Verify visual
+quality and latency separately with a live session. This does not change
+OpenXR compositor foveation.
+
 ## 2) Repository layout (what lives where)
 
 ### Core daemon (C++)

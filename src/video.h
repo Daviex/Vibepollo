@@ -16,6 +16,7 @@
 // standard includes
 #include <array>
 #include <atomic>
+#include <memory>
 #include <optional>
 #include <functional>
 #include <string>
@@ -26,6 +27,10 @@ extern "C" {
 }
 
 struct AVPacket;
+
+namespace xr_gaze {
+  class state_t;
+}
 
 namespace video {
   /* Encoding configuration requested by remote client */
@@ -97,6 +102,8 @@ namespace video {
     // is PyroWave, which pins and reads each capture image's own texture and
     // keyed mutex, so the capture must give every image a stable copy.
     bool shared_capture_pyrowave = false;
+    // Per-consumer only. No gaze data on the shared capture surface.
+    std::shared_ptr<xr_gaze::state_t> gaze_roi;
   };
 
   platf::mem_type_e map_base_dev_type(AVHWDeviceType type);
@@ -454,6 +461,7 @@ namespace video {
 
   using hdr_info_t = std::unique_ptr<hdr_info_raw_t>;
 
+  extern std::atomic_bool native_gaze_roi_available;
   extern int active_hevc_mode;
   extern int active_av1_mode;
   /**

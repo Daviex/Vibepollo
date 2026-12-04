@@ -25,6 +25,7 @@
 
 // local includes
 #include "src/config.h"
+#include "src/xr_gaze.h"
 #include "src/logging.h"
 #include "src/utility.h"
 
@@ -134,6 +135,25 @@ namespace nvenc {
   }
 
   bool nvenc_base::create_encoder(
+    const nvenc_config &config,
+    const video::config_t &client_config,
+    const nvenc_colorspace_t &colorspace,
+    NV_ENC_BUFFER_FORMAT buffer_format,
+    const SS_HDR_METADATA *initial_hdr_metadata
+  ) {
+    if (create_encoder_once(config, client_config, colorspace, buffer_format, initial_hdr_metadata)) {
+      return true;
+    }
+    if (!client_config.gaze_roi || encoder) {
+      return false;
+    }
+    BOOST_LOG(warning) << "NvEnc: retrying initialization without gaze ROI";
+    auto fallback = client_config;
+    fallback.gaze_roi.reset();
+    return create_encoder_once(config, fallback, colorspace, buffer_format, initial_hdr_metadata);
+  }
+
+  bool nvenc_base::create_encoder_once(
     const nvenc_config &config,
     const video::config_t &client_config,
     const nvenc_colorspace_t &colorspace,
@@ -492,6 +512,13 @@ namespace nvenc {
 
     enc_config.rcParams.enableAQ = config.adaptive_quantization;
     enc_config.rcParams.enableTemporalAQ = config.temporal_aq && get_encoder_cap(NV_ENC_CAPS_SUPPORT_TEMPORAL_AQ);
+    if (client_config.gaze_roi && (client_config.videoFormat == 0 || client_config.videoFormat == 1)) {
+      // QP deltas are incompatible with spatial and temporal adaptive quantization.
+      enc_config.rcParams.enableAQ = 0;
+      enc_config.rcParams.enableTemporalAQ = 0;
+      enc_config.rcParams.qpMapMode = NV_ENC_QP_MAP_DELTA;
+      gaze_roi = client_config.gaze_roi;
+    }
     enc_config.rcParams.averageBitRate = client_config.bitrate * 1000;
 
     if (get_encoder_cap(NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
@@ -742,6 +769,10 @@ namespace nvenc {
     init_params.encodeConfig = &enc_config;
 
     if (nvenc_failed(nvenc->nvEncInitializeEncoder(encoder, &init_params))) {
+      if (gaze_roi) {
+        // Reopen the encoder with the original AQ settings and no QP map.
+        return false;
+      }
       auto init_error = last_nvenc_error_string;
       auto init_status = last_nvenc_status;
 
@@ -858,6 +889,9 @@ namespace nvenc {
       if (init_params.enableWeightedPrediction) {
         extra += " weighted-prediction";
       }
+      if (gaze_roi) {
+        extra += " gaze-roi";
+      }
       if (enc_config.rcParams.enableAQ) {
         extra += " spatial-aq";
       }
@@ -921,6 +955,8 @@ namespace nvenc {
       encoder = nullptr;
     }
 
+    gaze_roi.reset();
+    gaze_map.clear();
     encoder_state = {};
     encoder_params = {};
     hdr_metadata_valid = false;
@@ -1035,7 +1071,22 @@ namespace nvenc {
     }
 #endif
 
-    if (nvenc_failed(nvenc->nvEncEncodePicture(encoder, &pic_params))) {
+    if (gaze_roi) {
+      xr_gaze::fill_map(gaze_map, encoder_params.width, encoder_params.height, encoder_params.video_format,
+                        gaze_roi->current(xr_gaze::clock::now()));
+      pic_params.qpDeltaMap = gaze_map.data();
+      pic_params.qpDeltaMapSize = static_cast<uint32_t>(gaze_map.size());
+    }
+
+    auto status = nvenc->nvEncEncodePicture(encoder, &pic_params);
+    if (gaze_roi && (status == NV_ENC_ERR_INVALID_PARAM || status == NV_ENC_ERR_UNSUPPORTED_PARAM)) {
+      BOOST_LOG(warning) << "NvEnc: driver rejected gaze map, disabling it for this encoder";
+      gaze_roi.reset();
+      pic_params.qpDeltaMap = nullptr;
+      pic_params.qpDeltaMapSize = 0;
+      status = nvenc->nvEncEncodePicture(encoder, &pic_params);
+    }
+    if (nvenc_failed(status)) {
       BOOST_LOG(error) << "NvEnc: NvEncEncodePicture() failed: " << last_nvenc_error_string;
       return {};
     }
