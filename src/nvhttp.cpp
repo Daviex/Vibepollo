@@ -3393,12 +3393,12 @@ namespace nvhttp {
                              color_control == remote_session::control_e::running_game)) {
         color_app_ctx = proc::proc.resolve_app(current_color_app_id);
       }
-      // This transport owns its input settings even when another client owns
-      // the shared capture/runtime config. Resume requests inherit the running app.
-      launch_session->guide_button = config::guide_button_config_for_session(
-        color_app_ctx ? color_app_ctx->config_overrides : std::unordered_map<std::string, std::string> {},
-        verified_client->config_overrides
-      );
+      // Input and packet delivery belong to this transport, even on a shared capture.
+      // Resume requests inherit the running app.
+      const std::unordered_map<std::string, std::string> no_overrides;
+      const auto &app_overrides = color_app_ctx ? color_app_ctx->config_overrides : no_overrides;
+      launch_session->guide_button = config::guide_button_config_for_session(app_overrides, verified_client->config_overrides);
+      launch_session->video_packets = config::video_packet_config_for_session(app_overrides, verified_client->config_overrides);
       launch_session->prefer_sdr_10bit = rtsp_stream::hdr_request_policy::resolve_prefer_10bit_sdr(
         verified_client->prefer_10bit_sdr,
         use_app_color_preference && color_app_ctx ? color_app_ctx->prefer_10bit_sdr : std::nullopt

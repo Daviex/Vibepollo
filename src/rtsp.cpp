@@ -227,6 +227,7 @@ namespace rtsp_stream {
     snapshot->input_only = input_only;
     snapshot->gcpersist = gcpersist;
     snapshot->guide_button = guide_button;
+    snapshot->video_packets = video_packets;
     snapshot->client_display_mode_override = client_display_mode_override;
     snapshot->client_display_refresh_millihz = client_display_refresh_millihz;
     snapshot->enable_hdr = enable_hdr;

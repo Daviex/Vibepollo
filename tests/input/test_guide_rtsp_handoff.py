@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise production RTSP snapshot -> stream allocation -> Guide input behavior.
+"""Exercise production RTSP startup snapshots for Guide input and video pacing.
 
 The entire production launch-session declaration, startup snapshot and stream
 allocator are compiled. stream::session::start executes through input allocation,
@@ -22,6 +22,10 @@ from test_guide_session_config import input_harness
 # display owner, history database, crypto operation, mail bus or device backend.
 STUBS = r'''
 #include "src/app_audio_termination.h"
+#include "src/pyrowave_protocol.h"
+#include "src/video_adaptive_pacing.h"
+#include "src/video_packet_config.h"
+#include <atomic>
 #include <cmath>
 #include <list>
 #include <map>
@@ -61,6 +65,7 @@ namespace video {
   enum class capture_source_e { synthetic_black, exact_output, active_output };
   struct config_t {
     int framerate = 60, encodingFramerate = 60000;
+    int videoFormat = 1, bitrate = 40000, client_requested_bitrate = 40000;
     bool input_only = false;
     capture_source_e capture_source {};
     std::optional<std::string> capture_output;
@@ -92,6 +97,7 @@ namespace mail {
 constexpr int SS_ENC_VIDEO = 1, RTPA_TOTAL_SHARDS = 4;
 namespace stream {
   enum class state_e { STOPPED };
+  constexpr std::size_t MAX_AUDIO_PACKET_SIZE = 4096;
 }
 '''
 
@@ -122,6 +128,10 @@ namespace stream {
       void *peer = nullptr;
     } control;
     struct {
+      config::video_packet_config_t packets;
+      std::atomic<int> pacing_bitrate_kbps {0};
+      bool adaptive_pacing_enabled = false;
+      pacing::adaptive_pacing_t adaptive_pacing;
       int idr_events = 0, invalidate_ref_frames_events = 0, bitrate_events = 0, lowseq = 0;
       std::string ping_payload;
       crypto::cipher::gcm_t cipher;
@@ -198,14 +208,32 @@ int main(int argc, char **argv) {
     assert(a->guide_button_key == 0 && a->guide_button_controller == 1 && !held(a, 1));
     assert(platf::keyboard_events.size() == 2);
   } else if (test == "resolved_app_client_layers_reach_startup") {
-    config::update_base_session_input_config_snapshot({{"guide_button_key", "123"}, {"guide_button_controller", "2"}});
+    config::update_base_session_config_snapshot({{"guide_button_key", "123"}, {"guide_button_controller", "2"}});
     auto binding = config::guide_button_config_for_session(
       {{"guide_button_key", "125"}, {"guide_button_controller", "3"}},
       {{"guide_button_key", "124"}, {"guide_button_controller", "1"}});
     auto stream = start(binding); auto a = stream->input;
     connect(a, 1, 2); key(a, 124); assert(held(a, 1));
-    config::update_base_session_input_config_snapshot({{"guide_button_key", "126"}});
+    config::update_base_session_config_snapshot({{"guide_button_key", "126"}});
     key(a, 124, true); assert(!held(a, 1) && platf::keyboard_events.empty());
+  } else if (test == "video_packets_are_isolated_across_startup_snapshots") {
+    rtsp_stream::launch_session_t pending {};
+    pending.video_packets = {true, 16};
+    auto frame = pending.clone_for_startup();
+    auto pyro_startup = pending.clone_for_startup();
+    pending.video_packets = {};
+    auto other = pending.clone_for_startup();
+    stream::config_t negotiated {};
+    auto a = stream::session::alloc(negotiated, *frame);
+    auto b = stream::session::alloc(negotiated, *other);
+    assert(stream::session::start(*a, "127.0.0.1") == -1);
+    assert(stream::session::start(*b, "127.0.0.1") == -1);
+    assert(a->video.adaptive_pacing_enabled && a->video.packets.batch_kib == 16);
+    assert(!b->video.adaptive_pacing_enabled && b->video.packets.batch_kib == 64);
+    negotiated.monitor.videoFormat = pyrowave::protocol::BITSTREAM_FORMAT;
+    auto pyro = stream::session::alloc(negotiated, *pyro_startup);
+    assert(stream::session::start(*pyro, "127.0.0.1") == -1);
+    assert(pyro->video.packets.adaptive && !pyro->video.adaptive_pacing_enabled);
   } else if (test == "snapshot_value_survives_pending_mutation") {
     rtsp_stream::launch_session_t pending {}; pending.perm = crypto::PERM::_all_inputs; pending.guide_button = {124, 1};
     auto startup = pending.clone_for_startup();

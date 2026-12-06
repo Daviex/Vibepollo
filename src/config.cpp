@@ -37,6 +37,7 @@
 #include "amf/amf_config_policy.h"
 #include "amf/amf_lifecycle.h"
 #include "config.h"
+#include "video_packet_config.h"
 #include "xr_microphone.h"
 #include "control_peer_timeout.h"
 #include "virtual_display_scale.h"
@@ -116,7 +117,7 @@ namespace VDISPLAY {
 
 namespace config {
   namespace {
-    void update_base_session_input_config_snapshot(const std::unordered_map<std::string, std::string> &vars);
+    void update_base_session_config_snapshot(const std::unordered_map<std::string, std::string> &vars);
     void update_base_adapter_config_snapshot(
       const std::unordered_map<std::string, std::string> &vars
     );
@@ -2545,7 +2546,7 @@ namespace config {
 
       merge_config_overrides(vars, cmd_vars);
       update_base_adapter_config_snapshot(vars);
-      update_base_session_input_config_snapshot(vars);
+      update_base_session_config_snapshot(vars);
 
       // Apply the config. Note: This will try to create any paths
       // referenced in the config, so we may receive exceptions if
@@ -2649,15 +2650,16 @@ namespace config {
     std::mutex g_runtime_overrides_mutex;
     std::unordered_map<std::string, std::string> g_runtime_config_overrides;
 
-    std::mutex g_session_input_config_mutex;
-    std::unordered_map<std::string, std::string> g_base_guide_button_vars;
+    constexpr const char *session_keys[] = {"guide_button_key", "guide_button_controller", "host_adaptive_pacing", "video_max_batch_size_kb"};
+    std::mutex g_session_config_mutex;
+    std::unordered_map<std::string, std::string> g_base_session_vars;
 
-    void update_base_session_input_config_snapshot(const std::unordered_map<std::string, std::string> &vars) {
-      std::lock_guard<std::mutex> lock(g_session_input_config_mutex);
-      g_base_guide_button_vars.clear();
-      for (const auto key : {"guide_button_key", "guide_button_controller"}) {
+    void update_base_session_config_snapshot(const std::unordered_map<std::string, std::string> &vars) {
+      std::lock_guard<std::mutex> lock(g_session_config_mutex);
+      g_base_session_vars.clear();
+      for (const auto key : session_keys) {
         if (const auto it = vars.find(key); it != vars.end()) {
-          g_base_guide_button_vars.emplace(*it);
+          g_base_session_vars.emplace(*it);
         }
       }
     }
@@ -3200,22 +3202,45 @@ namespace config {
     base.insert_or_assign(std::string(adapter_pnp_id_key), adapter_pnp_id->second);
   }
 
-  ::input::guide_button_config_t guide_button_config_for_session(
+  // Joining clients must not inherit the capture owner's runtime overrides.
+  static std::unordered_map<std::string, std::string> session_config_vars(
     const std::unordered_map<std::string, std::string> &app_overrides,
     const std::unordered_map<std::string, std::string> &client_overrides
   ) {
     std::unordered_map<std::string, std::string> vars;
     {
-      std::lock_guard<std::mutex> lock(g_session_input_config_mutex);
-      vars = g_base_guide_button_vars;
+      std::lock_guard<std::mutex> lock(g_session_config_mutex);
+      vars = g_base_session_vars;
     }
     for (const auto *layer : {&app_overrides, &client_overrides}) {
-      for (const auto key : {"guide_button_key", "guide_button_controller"}) {
+      for (const auto key : session_keys) {
         if (const auto it = layer->find(key); it != layer->end()) {
           vars.insert_or_assign(it->first, it->second);
         }
       }
     }
+    return vars;
+  }
+
+  video_packet_config_t video_packet_config_for_session(
+    const std::unordered_map<std::string, std::string> &app_overrides,
+    const std::unordered_map<std::string, std::string> &client_overrides
+  ) {
+    auto vars = session_config_vars(app_overrides, client_overrides);
+    video_packet_config_t result;
+    bool_f(vars, "host_adaptive_pacing", result.adaptive);
+    int_between_f(vars, "video_max_batch_size_kb", result.batch_kib, {0, 64});
+    if (result.batch_kib != 16 && result.batch_kib != 32) {
+      result.batch_kib = 64;
+    }
+    return result;
+  }
+
+  ::input::guide_button_config_t guide_button_config_for_session(
+    const std::unordered_map<std::string, std::string> &app_overrides,
+    const std::unordered_map<std::string, std::string> &client_overrides
+  ) {
+    auto vars = session_config_vars(app_overrides, client_overrides);
     ::input::guide_button_config_t result;
     int_between_f(vars, "guide_button_key", result.key, {0, 255});
     int_between_f(vars, "guide_button_controller", result.controller, {0, 15});
@@ -3359,7 +3384,7 @@ namespace config {
       auto vars = parse_config(file_handler::read_file(sunshine.config_file.c_str()));
       merge_config_overrides(vars, command_line_overrides);
       update_base_adapter_config_snapshot(vars);
-      update_base_session_input_config_snapshot(vars);
+      update_base_session_config_snapshot(vars);
 
       // Apply runtime overrides (per-app) on top of file values so hot-apply and deferred reloads
       // keep the effective config consistent while an app is running.

@@ -22,6 +22,15 @@ At runtime, Sunshine is fundamentally a set of long-lived service threads (HTTP 
 
 ---
 
+### Per-client video packet delivery on classic streaming
+
+For launch and resume, `nvhttp.cpp` resolves `host_adaptive_pacing` and
+`video_max_batch_size_kb` from the file and CLI snapshot, then the application
+and the authenticated client. The RTSP startup clone carries both values into
+the video sender. Joining clients can use different settings on a shared capture.
+An existing connection keeps its choices until reconnect. PyroWave uses its own
+pacing. The aggregate bitrate ceiling and admission control remain host-wide.
+
 ### Steam Frame gaze ROI on classic streaming
 
 The native NVENC path advertises `a=x-ss-video[0].gazeRoi:1` during DESCRIBE.

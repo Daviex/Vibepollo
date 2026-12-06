@@ -2820,6 +2820,14 @@ PyroWave is unchanged. Example: `pacing_group_demand_limit = true`.
 
 ### host_adaptive_pacing
 
+For a Steam Frame on Wi-Fi, open **Devices → SteamFrame → Edit device →
+Setting Overrides → Add Setting**. Enable **Adaptive Video Packet Pacing**,
+select **16 KiB** for **Max Video Batch Size** and save the device. Reconnect
+using HEVC and compare similar gameplay at the same bitrate. Smaller batches
+can reduce bursts, but sending a large frame may take longer. Remove the
+overrides to inherit the application or host settings again. Other clients
+keep their own choices even when they join the same game.
+
 <table>
     <tr>
         <td>Description</td>

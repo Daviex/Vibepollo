@@ -696,6 +696,7 @@ namespace stream {
       // only). The control thread feeds pings, FEC reports and ticks; the sender
       // asks for the rate once per frame. The mutex is held only for those short
       // calls, never across a send or a pacing sleep.
+      config::video_packet_config_t packets;
       bool adaptive_pacing_enabled {false};
       std::mutex adaptive_pacing_mutex;
       pacing::adaptive_pacing_t adaptive_pacing;
@@ -2847,7 +2848,7 @@ namespace stream {
         const auto datagram_size = blocksize + prefix_size;
         max_batch_size_bytes = pyrowave_session ?
                                  std::min(max_batch_size_bytes, ratecontrol_packets_in_1ms * datagram_size) :
-                                 std::min<size_t>(max_batch_size_bytes, (size_t) config::stream.video_max_batch_size_kb * 1024);
+                                 std::min<size_t>(max_batch_size_bytes, (size_t) session->video.packets.batch_kib * 1024);
         if (!pyrowave_session && (config::stream.pacing_batch_demand_limit || config::stream.pacing_group_demand_limit)) {
           max_batch_size_bytes = pacing::max_batch_bytes(max_batch_size_bytes, ordinary_batch_quantum_packets, datagram_size);
         }
@@ -4252,7 +4253,7 @@ namespace stream {
                                          (monitor.bitrate > 0 ? monitor.bitrate : monitor.client_requested_bitrate);
       session.video.pacing_bitrate_kbps.store(pacing_bitrate_kbps, std::memory_order_relaxed);
       // PyroWave keeps its own pacing; the controller only serves ordinary video.
-      session.video.adaptive_pacing_enabled = config::stream.host_adaptive_pacing && !pyrowave_session;
+      session.video.adaptive_pacing_enabled = session.video.packets.adaptive && !pyrowave_session;
       session.video.adaptive_pacing = pacing::adaptive_pacing_t {session.video.adaptive_pacing_enabled};
 
       session.broadcast_ref = broadcast.ref();
@@ -4523,6 +4524,7 @@ namespace stream {
       session->config = config;
       session->config.gcpersist = launch_session.gcpersist;
       session->config.guide_button = launch_session.guide_button;
+      session->video.packets = launch_session.video_packets;
       session->stream_fps = session->config.monitor.framerate;
       session->stream_fps_scaled = session->config.monitor.encodingFramerate;
       if (launch_session.fps > 0) {

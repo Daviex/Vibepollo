@@ -9,6 +9,7 @@ from test_guide_session_config import config_code
 
 PRELUDE = r'''
 #include "src/input_session_config.h"
+#include "src/host_stream_control.h"
 #include "src/utility.h"
 #include <algorithm>
 #include <atomic>
@@ -98,9 +99,14 @@ void close_session(const std::string &id) { closed_sessions.push_back(id); }
 '''
 TESTS = r'''
 int main() {
+  // Simulate the input worker consuming the latest geometry before dispatch.
+  const auto mapped = [](std::shared_ptr<input::input_t> context, std::pair<float, float> point, std::pair<float, float> size) {
+    context->touch_port = context->touch_port_event->view(0ms).value();
+    return input::client_to_touchport(context, point, size).value();
+  };
   capture_mail = std::make_shared<safe::mail_raw_t>();
   assert(!current_input_context("unknown"));
-  config::update_base_session_input_config_snapshot({{"guide_button_key", "123"}, {"guide_button_controller", "2"}});
+  config::update_base_session_config_snapshot({{"guide_button_key", "123"}, {"guide_button_controller", "2"}});
   proc::proc.apps[1] = {{{"guide_button_key", "122"}, {"guide_button_controller", "3"}}};
   nvhttp::clients["a"] = {{"guide_button_key", "124"}, {"guide_button_controller", "0"}};
   nvhttp::clients["b"] = {{"guide_button_key", "125"}, {"guide_button_controller", "1"}};
@@ -119,19 +125,19 @@ int main() {
   input::touch_port_t port;
   port.width = port.env_width = 1920; port.height = port.env_height = 1080;
   capture_mail->port->raise(port);
-  const auto coords_a = input::client_to_touchport(a->context, {0.5, 0.5}, {1, 1});
-  const auto coords_b = input::client_to_touchport(b->context, {0.5, 0.5}, {1, 1});
-  assert(coords_a == coords_b && coords_a->first == 960);
+  const auto coords_a = mapped(a->context, {0.5, 0.5}, {1, 1});
+  const auto coords_b = mapped(b->context, {0.5, 0.5}, {1, 1});
+  assert(coords_a == coords_b && coords_a.first == 960);
   port.width = port.env_width = 2560; capture_mail->port->raise(port);
-  assert(input::client_to_touchport(a->context, {0.5, 0.5}, {1, 1})->first == 1280);
-  assert(input::client_to_touchport(b->context, {0.5, 0.5}, {1, 1})->first == 1280);
+  assert(mapped(a->context, {0.5, 0.5}, {1, 1}).first == 1280);
+  assert(mapped(b->context, {0.5, 0.5}, {1, 1}).first == 1280);
   SessionDataChannelContext ctx_a {"a"};
   on_peer_state(&ctx_a, LWRTC_PEER_DISCONNECTED);
   assert(a->context->closed && !current_input_context("a") && !b->context->closed);
   // A later app/client/config update cannot alter the registered session.
   nvhttp::clients["a"]["guide_button_key"] = "126";
   proc::proc.apps[1].config_overrides["guide_button_controller"] = "4";
-  config::update_base_session_input_config_snapshot({});
+  config::update_base_session_config_snapshot({});
   on_peer_state(&ctx_a, LWRTC_PEER_CONNECTED);
   auto reconnected = current_input_context("a");
   assert(reconnected && reconnected != a && !reconnected->context->closed);
@@ -157,7 +163,7 @@ int main() {
   // No-capture input still gets usable default coordinates.
   capture_mail.reset(); register_session_input("fallback", {});
   auto fallback = current_input_context("fallback");
-  assert(input::client_to_touchport(fallback->context, {0.5, 0.5}, {1, 1})->first == 960);
+  assert(mapped(fallback->context, {0.5, 0.5}, {1, 1}).first == 960);
   reset_session_input("fallback"); assert(fallback->context->closed);
   std::cout << "PASS: independent browser input, gamepad slots, late callbacks, capture replacement, shared coordinates, connection loss/recovery and fallback\n";
 }

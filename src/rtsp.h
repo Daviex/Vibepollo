@@ -9,6 +9,7 @@
 #include "framegen_policy.h"
 #include "hdr_stream_policy.h"
 #include "remote_session.h"
+#include "video_packet_config.h"
 
 #include <array>
 #include <atomic>
@@ -95,6 +96,7 @@ namespace rtsp_stream {
     int gcmap;
     bool gcpersist = false;
     input::guide_button_config_t guide_button;
+    config::video_packet_config_t video_packets;
     int playstation_gamepad_mask {};
 
     struct app_metadata_t {

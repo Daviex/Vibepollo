@@ -20,11 +20,17 @@ def config_code(source):
     signatures = (
         'void int_f(std::unordered_map<std::string, std::string> &vars, const std::string &name, int &input)',
         'void int_between_f(std::unordered_map<std::string, std::string> &vars, const std::string &name, int &input, const std::pair<int, int> &range)',
-        'void update_base_session_input_config_snapshot(const std::unordered_map<std::string, std::string> &vars) {',
+        'void update_base_session_config_snapshot(const std::unordered_map<std::string, std::string> &vars) {',
+        'static std::unordered_map<std::string, std::string> session_config_vars(',
+        'void string_f(std::unordered_map<std::string, std::string> &vars, const std::string &name, std::string &input)',
+        'bool to_bool(std::string &boolean)',
+        'void bool_f(std::unordered_map<std::string, std::string> &vars, const std::string &name, bool &input)',
+        'video_packet_config_t video_packet_config_for_session(',
         '::input::guide_button_config_t guide_button_config_for_session(',
     )
-    return ('using namespace std::literals;\nnamespace config {\nstd::mutex g_session_input_config_mutex;\n'
-            'std::unordered_map<std::string, std::string> g_base_guide_button_vars;\n' +
+    keys = next(line for line in source.splitlines() if 'constexpr const char *session_keys[]' in line)
+    return ('#include "src/video_packet_config.h"\nusing namespace std::literals;\nnamespace config {\nstd::mutex g_session_config_mutex;\n' + keys + '\n' +
+            'std::unordered_map<std::string, std::string> g_base_session_vars;\n' +
             '\n'.join(function(source, signature) for signature in signatures) + '\n}\n')
 
 
@@ -67,10 +73,25 @@ int main(int argc, char **argv) {
   assert(argc == 2);
   std::string test = argv[1];
   // File + CLI snapshot is independent of A's process-wide runtime settings.
-  config::update_base_session_input_config_snapshot({{"guide_button_key", "123"}, {"guide_button_controller", "2"}});
+  config::update_base_session_config_snapshot({{"guide_button_key", "123"}, {"guide_button_controller", "2"}});
   config::input.guide_button_key = 124; config::input.guide_button_controller = 0;
   auto mail = std::make_shared<safe::mail_raw_t>();
-  if (test == "distinct_concurrent_clients") {
+  if (test == "video_packet_settings_are_per_connection") {
+    const vars_t app {{"video_max_batch_size_kb", "32"}};
+    const auto frame = config::video_packet_config_for_session(app, {{"host_adaptive_pacing", "true"}, {"video_max_batch_size_kb", "16"}});
+    const auto deck = config::video_packet_config_for_session(app, {});
+    assert(frame.adaptive && frame.batch_kib == 16);
+    assert(!deck.adaptive && deck.batch_kib == 32);
+    config::update_base_session_config_snapshot({{"host_adaptive_pacing", "true"}, {"video_max_batch_size_kb", "32"}});
+    const auto inherited = config::video_packet_config_for_session({}, {});
+    assert(inherited.adaptive && inherited.batch_kib == 32);
+    const auto disabled = config::video_packet_config_for_session({}, {{"host_adaptive_pacing", "false"}, {"video_max_batch_size_kb", "17"}});
+    assert(!disabled.adaptive && disabled.batch_kib == 64);
+    config::update_base_session_config_snapshot({});
+    const auto defaults = config::video_packet_config_for_session({}, {});
+    assert(!defaults.adaptive && defaults.batch_kib == 64);
+    assert(frame.adaptive && frame.batch_kib == 16);
+  } else if (test == "distinct_concurrent_clients") {
     vars_t app {{"guide_button_key", "122"}, {"guide_button_controller", "3"}};
     auto a = session_alloc(mail, config::guide_button_config_for_session(app, {{"guide_button_key", "124"}, {"guide_button_controller", "0"}}));
     auto b = session_alloc(mail, config::guide_button_config_for_session(app, {{"guide_button_key", "125"}, {"guide_button_controller", "1"}}));
@@ -102,12 +123,12 @@ int main(int argc, char **argv) {
   } else if (test == "held_settings_survive_base_reload") {
     auto a = session_alloc(mail, config::guide_button_config_for_session({}, {{"guide_button_key", "124"}, {"guide_button_controller", "0"}}));
     connect(a, 0, 1); key(a, 124); assert(held(a));
-    config::update_base_session_input_config_snapshot({{"guide_button_key", "125"}, {"guide_button_controller", "1"}});
+    config::update_base_session_config_snapshot({{"guide_button_key", "125"}, {"guide_button_controller", "1"}});
     auto b = session_alloc(mail, config::guide_button_config_for_session({}, {}));
     connect(b, 1, 2); key(b, 125); assert(held(a) && held(b, 1));
     key(a, 124, true); assert(!held(a) && held(b, 1)); key(b, 125, true); assert(!held(b, 1));
   } else if (test == "persist_flag_and_default_disabled") {
-    config::update_base_session_input_config_snapshot({});
+    config::update_base_session_config_snapshot({});
     auto b = session_alloc(mail, config::guide_button_config_for_session({}, {}), true);
     assert(b->persist_gamepads && b->guide_button_key == 0 && b->guide_button_controller == 0);
   } else return 2;

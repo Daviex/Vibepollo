@@ -4,6 +4,7 @@
 #include "src/sync.h"
 #include "src/video_pacing_policy.h"
 #include "src/video_adaptive_pacing.h"
+#include "src/video_packet_config.h"
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
@@ -59,6 +60,7 @@ struct session_t {
   struct {
     safe::mail_raw_t::event_t<int> bitrate_events;
     std::atomic<int> pacing_bitrate_kbps {0};
+    config::video_packet_config_t packets;
     bool adaptive_pacing_enabled = false;
     std::mutex adaptive_pacing_mutex;
     pacing::adaptive_pacing_t adaptive_pacing;
@@ -109,6 +111,7 @@ std::pair<size_t, size_t> pace(int cap, bool encrypted = false, bool pyro = fals
   config::stream.pacing_batch_demand_limit = demand_limit;
   config::stream.pacing_group_demand_limit = group_limit;
   session_t instance;
+  instance.video.packets = {adaptive, config::stream.video_max_batch_size_kb};
   instance.video.adaptive_pacing_enabled = adaptive && !pyro;
   instance.video.adaptive_pacing = pacing::adaptive_pacing_t{instance.video.adaptive_pacing_enabled};
   instance.video.cipher = encrypted;
@@ -200,6 +203,20 @@ std::pair<bool, int> startup_response(int selected) {
   return {startup_failed, startup_status};
 }
 
+TEST(VideoPacingIntegration, AdaptiveSettingIsLocalToEachTransport) {
+  reset(0);
+  session_t frame, deck, pyro;
+  frame.video.packets = {true, 16};
+  pyro.video.packets = frame.video.packets;
+  pyro.config.monitor.videoFormat = pyrowave::protocol::BITSTREAM_FORMAT;
+  for (auto *candidate : {&frame, &deck, &pyro}) {
+    attach(*candidate);
+    ASSERT_EQ(publish_session(*candidate), 0);
+  }
+  EXPECT_TRUE(frame.video.adaptive_pacing_enabled);
+  EXPECT_FALSE(deck.video.adaptive_pacing_enabled);
+  EXPECT_FALSE(pyro.video.adaptive_pacing_enabled);
+}
 TEST(VideoPacingIntegration, RejectsInfeasibleStartBeforePublishing) {
   reset(165000);
   session_t candidate; attach(candidate);
