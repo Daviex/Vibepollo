@@ -912,6 +912,8 @@
     "control_peer_timeout_desc": "Host ENet control retry timeout in milliseconds (0 to 86399999). 0 keeps the default thresholds of 5 and 30 seconds. To tolerate network drops, also raise Ping Timeout and use a client with a matching retry window. Explicit termination is unaffected.",
     "ping_timeout": "Ping Timeout",
     "ping_timeout_desc": "How long to wait in milliseconds for data from moonlight before shutting down the stream",
+    "host_adaptive_pacing": "Adaptive Video Packet Pacing",
+    "host_adaptive_pacing_desc": "Experimental. Adjusts packet spacing in response to network feedback for H.264, HEVC and AV1 streams. This may reduce packet loss on Wi-Fi but can increase transmission time, especially for large keyframes. The encoder bitrate and frame rate stay unchanged. PyroWave is unaffected.",
     "video_max_batch_size_kb": "Max Video Batch Size",
     "video_max_batch_size_kb_desc": "Maximum size in KiB for each outgoing video send batch. The default is 64 KiB. Lower values can improve stream stability on cheaper switches, routers, and Wi-Fi gear, at the cost of less than 1 ms of extra host-side delay.",
     "pyrowave_critical_fec_percentage_desc": "Error correction for the first few percent of each PyroWave frame, which carries its coarsest detail. Losing any of it drops the whole frame, while a loss elsewhere only blurs a small area for one frame, so only these packets get error correction packets, at least 2 per frame. 20 (default) costs well under 1% of the bitrate. 0 disables it, allowing larger frames. The FEC Percentage setting does not apply to PyroWave.",

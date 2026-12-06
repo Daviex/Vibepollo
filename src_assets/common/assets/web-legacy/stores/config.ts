@@ -208,6 +208,7 @@ const defaultGroups = [
       ping_timeout: 10000,
       control_peer_timeout: 0,
       video_max_batch_size_kb: 64,
+      host_adaptive_pacing: false,
       pyrowave_critical_fec_percentage: 20,
     },
   },

@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, shallowMount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import { NCheckbox } from 'naive-ui';
+import { NCheckbox, NTag } from 'naive-ui';
 import messagesEn from '@/public/assets/locale/en.json';
 import AudioVideo from '@/configs/tabs/AudioVideo.vue';
 import DisplayDeviceOptions from '@/configs/tabs/audiovideo/DisplayDeviceOptions.vue';
 import { NInput, NButton } from 'naive-ui';
 import FrameLimiterStep from '@/configs/tabs/audiovideo/FrameLimiterStep.vue';
 import ConfigFieldRenderer from '@/ConfigFieldRenderer.vue';
+import AppEditConfigOverridesSection from '@/components/app-edit/AppEditConfigOverridesSection.vue';
 import PlatformLayout from '@/PlatformLayout.vue';
 import { useConfigStore } from '@/stores/config';
 import { http } from '@/http';
@@ -131,6 +132,39 @@ describe('legacy configuration behavior', () => {
   });
 });
 
+
+describe('legacy client network overrides', () => {
+  it('edits pacing without changing the inherited policy or an existing batch limit', async () => {
+    const { store, pinia } = setupConfig({}, 'windows');
+    const overrides = { video_max_batch_size_kb: '16', host_adaptive_pacing: true };
+    const wrapper = mount(AppEditConfigOverridesSection, {
+      props: { scopeLabel: 'client', overrides },
+      global: { plugins: plugins(pinia), components: { NTag } },
+    });
+    const fields = wrapper.findAllComponents(ConfigFieldRenderer);
+    const batch = fields.find((field) => field.props('settingKey') === 'video_max_batch_size_kb');
+    expect(batch?.props('defaultValue')).toBe(64);
+    expect(batch?.props('modelValue')).toBe('16');
+    expect(batch?.props('options').map((option: { value: string }) => option.value)).toEqual([
+      '64',
+      '32',
+      '16',
+    ]);
+    const pacing = fields.find((field) => field.props('settingKey') === 'host_adaptive_pacing');
+    expect(pacing?.props('kind')).toBe('checkbox');
+    expect(pacing?.props('label')).toBe('Adaptive Video Packet Pacing');
+    expect(pacing?.props('defaultValue')).toBe(false);
+    expect(pacing?.props('modelValue')).toBe(true);
+    const toggle = wrapper.get('#host_adaptive_pacing_cb');
+    expect(toggle.attributes('aria-checked')).toBe('true');
+    await toggle.trigger('click');
+    expect(overrides.host_adaptive_pacing).toBe(false);
+    await toggle.trigger('click');
+    expect(overrides).toEqual({ video_max_batch_size_kb: '16', host_adaptive_pacing: true });
+    expect(store.config.host_adaptive_pacing).toBe(false);
+    wrapper.unmount();
+  });
+});
 
 describe('legacy display overrides', () => {
   for (const platform of ['linux', 'windows']) {

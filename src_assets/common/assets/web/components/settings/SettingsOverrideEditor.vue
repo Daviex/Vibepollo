@@ -307,7 +307,12 @@ function selectOptions(key: string): Array<{ label: string; value: string }> {
     value: String(option.value),
   }));
   const current = String(readValue(key) ?? '');
-  if (options.length && current && !options.some((option) => option.value === current)) {
+  if (
+    !field?.numericOptions &&
+    options.length &&
+    current &&
+    !options.some((option) => option.value === current)
+  ) {
     options.push({
       label: t('ui.application.options.currentValue', { value: current }),
       value: current,
@@ -349,7 +354,7 @@ function updateFromEvent(key: string, event: Event): void {
     emitOverrides(next);
   } else if (field?.kind === 'boolean') {
     setValue(key, (target as HTMLInputElement).checked);
-  } else if (field?.kind === 'number') {
+  } else if (field?.kind === 'number' || field?.numericOptions) {
     setValue(key, target.value === '' ? '' : Number(target.value));
   } else {
     setValue(key, target.value);

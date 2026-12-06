@@ -617,7 +617,7 @@ function optionsFor(field: SettingsField): SettingsOption[] {
   const current = String(values[field.key] ?? '');
   let options = optionsForPlatform(field, platform);
 
-  if (current && !options.some((option) => option.value === current)) {
+  if (!field.numericOptions && current && !options.some((option) => option.value === current)) {
     const unsupportedWindowsProvider =
       field.key === 'frame_limiter_provider' &&
       platform.includes('windows') &&
@@ -720,7 +720,9 @@ function updateValue(key: string, event: Event, field?: SettingsField): void {
     return;
   }
   values[key] =
-    (field?.kind === 'number' || field?.kind === 'duration') && raw !== '' ? Number(raw) : raw;
+    (field?.kind === 'number' || field?.kind === 'duration' || field?.numericOptions) && raw !== ''
+      ? Number(raw)
+      : raw;
 }
 
 function saveValue(key: string): unknown {

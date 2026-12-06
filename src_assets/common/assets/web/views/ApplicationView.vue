@@ -1111,11 +1111,16 @@ function overrideSelectOptions(key: string): Array<{ label: string; value: strin
     : [];
 
   const options = declaredOptions.map((option) => ({
-    label: overrideOptionLabel(option),
+    label: field?.numericOptions ? option.labelKey : overrideOptionLabel(option),
     value: String(option.value),
   }));
   const current = String(overrideValue(key) ?? '');
-  if (options.length && current && !options.some((option) => option.value === current)) {
+  if (
+    !field?.numericOptions &&
+    options.length &&
+    current &&
+    !options.some((option) => option.value === current)
+  ) {
     options.push({
       label: t('ui.application.options.currentValue', { value: current }),
       value: current,
@@ -1168,7 +1173,7 @@ function updateOverrideFromEvent(
     writeConfigOverrides(overrides);
   } else if (field?.kind === 'boolean') {
     setOverrideValue(key, (target as HTMLInputElement).checked);
-  } else if (field?.kind === 'number') {
+  } else if (field?.kind === 'number' || field?.numericOptions) {
     setOverrideValue(key, target.value === '' ? '' : Number(target.value));
   } else {
     setOverrideValue(key, target.value);

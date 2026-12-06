@@ -136,6 +136,21 @@ test('API boolean strings keep disabled preferences disabled', () => {
   for (const value of ['true', 'enabled', '1', true]) assert.equal(configBoolean(value), true);
 });
 
+test('adaptive video packet pacing defaults off and is editable per client', async () => {
+  const { settingsDefaults, clientOverrideableKeys } = await import('../configs/settingsSchema.ts');
+  const key = 'host_adaptive_pacing';
+  assert.equal(settingsDefaults[key], false);
+  assert.equal(settingsFields.get(key)?.kind, 'boolean');
+  assert.equal(clientOverrideableKeys.has(key), true);
+});
+
+test('video batching offers only the three host-supported sizes in KiB', () => {
+  const field = settingsFields.get('video_max_batch_size_kb');
+  assert.equal(field?.kind, 'select');
+  assert.equal(field?.numericOptions, true);
+  assert.deepEqual(field?.options?.map((option) => option.value), ['64', '32', '16']);
+});
+
 test('every runtime override has an editor or belongs to the adapter pair', async () => {
   const { clientOverrideableKeys } = await import('../configs/settingsSchema.ts');
   for (const key of clientOverrideableKeys)

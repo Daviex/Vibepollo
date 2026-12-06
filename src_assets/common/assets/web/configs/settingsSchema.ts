@@ -36,6 +36,8 @@ export interface SettingsField {
   descriptionKey?: string;
   warningKey?: string;
   options?: SettingsOption[];
+  // Restrict numeric selects to the declared choices and persist them as numbers.
+  numericOptions?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -109,6 +111,7 @@ export const clientOverrideableKeys = new Set([
   'minimum_fps_target',
   'fec_percentage',
   'video_max_batch_size_kb',
+  'host_adaptive_pacing',
   'pyrowave_critical_fec_percentage',
   'qp',
   'min_threads',
@@ -992,7 +995,8 @@ export const settingsCategories: SettingsCategory[] = [
           extendedField('min_threads', { min: 1, step: 1 }),
           number('qp', { min: 0, max: 51, step: 1 }),
           number('fec_percentage', { min: 1, max: 255, step: 1 }),
-          number('video_max_batch_size_kb', { min: 1, step: 1 }),
+          extendedField('video_max_batch_size_kb', { numericOptions: true }),
+          boolean('host_adaptive_pacing'),
           number('pyrowave_critical_fec_percentage', {
             min: 0,
             max: 255,
@@ -1265,6 +1269,7 @@ export const settingsDefaults: Record<string, unknown> = {
   qp: 28,
   fec_percentage: 20,
   video_max_batch_size_kb: 64,
+  host_adaptive_pacing: false,
   pyrowave_critical_fec_percentage: 20,
   rtss_install_path: '',
   rtss_frame_limit_type: 'async',

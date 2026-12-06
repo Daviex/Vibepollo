@@ -12,6 +12,7 @@ type FixtureOptions = {
     | 'status-false'
     | 'malformed';
   controller?: unknown;
+  overrides?: Record<string, unknown>;
   catalogSupported?: boolean;
   catalogRequested?: boolean;
 };
@@ -132,6 +133,7 @@ async function installFixture(page: Page, options: FixtureOptions = {}) {
           device.uuid === 'beta'
             ? {
                 ...device,
+                config_overrides: options.overrides,
                 requested_resolution_catalog_supported: options.catalogSupported ?? false,
                 requested_resolution_only: options.catalogRequested ?? false,
               }
@@ -301,6 +303,35 @@ test('ViGEm diagnostic failure remains silent and controller false strings disab
   await page.goto('/v2/');
   await expect(page.getByText('Virtual Gamepad Driver (ViGEm) not installed')).toHaveCount(0);
   expect(disabled.vigem).toBe(0);
+});
+
+test('adaptive packet pacing saves only on the edited device and preserves its batch size', async ({
+  page,
+}) => {
+  const calls = await installFixture(page, { overrides: { video_max_batch_size_kb: 16 } });
+  await page.goto('/v2/devices');
+  await page
+    .locator('.device-row')
+    .filter({ hasText: 'Bedroom' })
+    .getByRole('button', { name: 'Edit device' })
+    .click();
+  const batch = page.locator('#client-beta-override-video_max_batch_size_kb');
+  await expect(batch).toHaveValue('16');
+  await expect(batch.locator('option')).toHaveText(['64 KiB', '32 KiB', '16 KiB']);
+  await batch.selectOption('32');
+  await batch.selectOption('16');
+  await page.locator('#client-beta-override-catalog-toggle').click();
+  await page.getByRole('button', { name: /Adaptive Video Packet Pacing/ }).click();
+  const pacing = page.locator('#client-beta-override-host_adaptive_pacing');
+  await expect(pacing).not.toBeChecked();
+  await pacing.press('Space');
+  await expect(pacing).toBeChecked();
+  await page.getByRole('button', { name: 'Save device', exact: true }).click();
+  await expect.poll(() => calls.updates.length).toBe(1);
+  expect(calls.updates[0]).toMatchObject({
+    uuid: 'beta',
+    config_overrides: { video_max_batch_size_kb: 16, host_adaptive_pacing: true },
+  });
 });
 
 test('catalog opt-in is absent when the opened producer cannot report support', async ({

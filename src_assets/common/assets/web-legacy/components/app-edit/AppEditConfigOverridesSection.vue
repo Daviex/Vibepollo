@@ -1021,6 +1021,9 @@ const ALLOWED_OVERRIDE_KEYS = new Set<string>([
 
 function isAllowedKey(key: string): boolean {
   if (!key) return false;
+  if (key === 'host_adaptive_pacing' || key === 'video_max_batch_size_kb') {
+    return props.scopeLabel === 'client';
+  }
   return ALLOWED_OVERRIDE_KEYS.has(key);
 }
 
