@@ -219,6 +219,7 @@ namespace rtsp_stream {
     snapshot->unique_id = unique_id;
     snapshot->client_uuid = client_uuid;
     snapshot->client_name = client_name;
+    snapshot->gaze_roi_allowed = gaze_roi_allowed;
     snapshot->gaze_roi_offered = gaze_roi_offered;
     snapshot->mic_opus_offered = mic_opus_offered;
     snapshot->mic_opus_accepted = mic_opus_accepted;
@@ -2150,7 +2151,10 @@ namespace rtsp_stream {
     // Tell the client about our supported features
     ss << "a=x-ss-general.featureFlags:" << (uint32_t) platf::get_capabilities() << std::endl;
 
-    session->gaze_roi_offered = video::native_gaze_roi_available.load() && !session->input_only;
+    session->gaze_roi_offered = session->gaze_roi_allowed && video::native_gaze_roi_available.load() && !session->input_only;
+    if (!session->gaze_roi_allowed && !session->input_only) {
+      BOOST_LOG(info) << "XR: gaze ROI blocked by device policy";
+    }
     if (session->gaze_roi_offered) {
       ss << "a=" << xr_gaze::attribute << ":1"sv << std::endl;
     }
@@ -2446,7 +2450,7 @@ namespace rtsp_stream {
         session->input_only || session->role == remote_session::role_e::input;
 
       const auto roi = args.find(xr_gaze::attribute);
-      if (roi != args.end() && xr_gaze::negotiated(session->gaze_roi_offered && video::native_gaze_roi_available.load(),
+      if (roi != args.end() && xr_gaze::negotiated(session->gaze_roi_allowed && session->gaze_roi_offered && video::native_gaze_roi_available.load(),
           roi->second, config.controlProtocolType == 13 && (config.encryptionFlagsEnabled & SS_ENC_CONTROL_V2),
           config.monitor.input_only, config.monitor.videoFormat)) {
         config.monitor.gaze_roi = std::make_shared<xr_gaze::state_t>();

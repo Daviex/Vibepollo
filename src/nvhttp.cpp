@@ -77,6 +77,7 @@
 #include "state_storage_policy.h"
 #include "update.h"
 #include "update_notification_state.h"
+#include "xr_gaze.h"
 #include "session_display_policy.h"
 #include "single_flight.h"
 #include "state_storage_policy.h"
@@ -3399,6 +3400,7 @@ namespace nvhttp {
       const auto &app_overrides = color_app_ctx ? color_app_ctx->config_overrides : no_overrides;
       launch_session->guide_button = config::guide_button_config_for_session(app_overrides, verified_client->config_overrides);
       launch_session->video_packets = config::video_packet_config_for_session(app_overrides, verified_client->config_overrides);
+      launch_session->gaze_roi_allowed = xr_gaze::device_allows(verified_client->config_overrides);
       launch_session->prefer_sdr_10bit = rtsp_stream::hdr_request_policy::resolve_prefer_10bit_sdr(
         verified_client->prefer_10bit_sdr,
         use_app_color_preference && color_app_ctx ? color_app_ctx->prefer_10bit_sdr : std::nullopt

@@ -198,6 +198,9 @@ namespace nvenc {
     NV_ENC_OUTPUT_PTR output_bitstream = nullptr;
 
     struct {
+      // Encoder-local aggregate only. Never expose gaze locations or per-frame samples.
+      uint64_t gaze_map_frames = 0;
+      uint64_t gaze_active_frames = 0;
       uint64_t last_encoded_frame_index = 0;
       bool rfi_needs_confirmation = false;
       std::pair<uint64_t, uint64_t> last_rfi_range;

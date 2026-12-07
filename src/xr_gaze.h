@@ -9,13 +9,22 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace xr_gaze {
   constexpr std::uint16_t packet_type = 0x5510;
   constexpr std::string_view attribute = "x-ss-video[0].gazeRoi";
   using clock = std::chrono::steady_clock;
+
+  // Only the paired client's override controls eligibility. An absent key preserves
+  // opt-in negotiation for existing devices. Unknown explicit values fail closed.
+  inline bool device_allows(const std::unordered_map<std::string, std::string> &overrides) {
+    const auto it = overrides.find("xr_gaze_roi");
+    return it == overrides.end() || it->second == "true" || it->second == "1" || it->second == "enabled";
+  }
 
   inline bool negotiated(bool offered, std::string_view answer, bool encrypted_v2, bool input_only, int format) {
     return offered && answer == "1" && encrypted_v2 && !input_only && (format == 0 || format == 1);
@@ -72,15 +81,17 @@ namespace xr_gaze {
   // NVENC addresses 16x16 H.264 macroblocks or 32x32 HEVC coding tree blocks.
   // Ease the quality change across the boundary. Keep the rest of the picture
   // neutral so rate control remains responsible for meeting the bitrate budget.
-  inline void fill_map(std::vector<std::int8_t> &map, unsigned width, unsigned height, int format,
+  // True only when the submitted map contains at least one nonzero QP delta.
+  inline bool fill_map(std::vector<std::int8_t> &map, unsigned width, unsigned height, int format,
                        const std::optional<point_t> &point) {
     const unsigned block = format == 0 ? 16 : 32;
     const auto cols = (width + block - 1) / block;
     const auto rows = (height + block - 1) / block;
     map.assign(static_cast<std::size_t>(cols) * rows, 0);
     if (!point || !cols || !rows) {
-      return;
+      return false;
     }
+    bool active = false;
     const float cx = point->x * (width / 65535.f);
     const float cy = point->y * (height / 65535.f);
     const float radius = std::max(2.f * block, std::min(width, height) * 0.23f);
@@ -95,8 +106,10 @@ namespace xr_gaze {
         const float d2 = dx * dx + dy * dy;
         if (d2 < radius2) {
           map[y * cols + x] = -static_cast<std::int8_t>(std::min(5.f, 7.f * (1.f - d2 / radius2) + 0.5f));
+          active |= map[y * cols + x] != 0;
         }
       }
     }
+    return active;
   }
 }  // namespace xr_gaze

@@ -955,6 +955,10 @@ namespace nvenc {
       encoder = nullptr;
     }
 
+    if (encoder_state.gaze_map_frames) {
+      BOOST_LOG(info) << "NvEnc: final gaze ROI active/total encoded frames: "
+                      << encoder_state.gaze_active_frames << "/" << encoder_state.gaze_map_frames;
+    }
     gaze_roi.reset();
     gaze_map.clear();
     encoder_state = {};
@@ -1071,9 +1075,10 @@ namespace nvenc {
     }
 #endif
 
+    bool active_map = false;
     if (gaze_roi) {
-      xr_gaze::fill_map(gaze_map, encoder_params.width, encoder_params.height, encoder_params.video_format,
-                        gaze_roi->current(xr_gaze::clock::now()));
+      active_map = xr_gaze::fill_map(gaze_map, encoder_params.width, encoder_params.height, encoder_params.video_format,
+                                     gaze_roi->current(xr_gaze::clock::now()));
       pic_params.qpDeltaMap = gaze_map.data();
       pic_params.qpDeltaMapSize = static_cast<uint32_t>(gaze_map.size());
     }
@@ -1103,6 +1108,16 @@ namespace nvenc {
     if (nvenc_failed(nvenc->nvEncLockBitstream(encoder, &lock_bitstream))) {
       BOOST_LOG(error) << "NvEnc: NvEncLockBitstream() failed: " << last_nvenc_error_string;
       return {};
+    }
+
+    // Count completed bitstreams only, excluding any fallback after driver rejection.
+    if (gaze_roi && lock_bitstream.bitstreamSizeInBytes) {
+      ++encoder_state.gaze_map_frames;
+      encoder_state.gaze_active_frames += active_map;
+      if ((active_map && encoder_state.gaze_active_frames == 1) || encoder_state.gaze_map_frames % 600 == 0) {
+        BOOST_LOG(info) << "NvEnc: gaze ROI active/total encoded frames: "
+                        << encoder_state.gaze_active_frames << "/" << encoder_state.gaze_map_frames;
+      }
     }
 
     auto data_pointer = (uint8_t *) lock_bitstream.bitstreamBufferPtr;

@@ -80,6 +80,7 @@ namespace rtsp_stream {
     std::string unique_id;
     std::string client_uuid;
     std::string client_name;
+    bool gaze_roi_allowed = false;  ///< Set from the authenticated device at launch or resume.
     bool gaze_roi_offered = false;
     bool mic_opus_offered = false;
     bool mic_opus_accepted = false;
