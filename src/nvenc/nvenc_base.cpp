@@ -1076,9 +1076,11 @@ namespace nvenc {
 #endif
 
     bool active_map = false;
+    std::optional<xr_gaze::point_t> gaze_sample;
     if (gaze_roi) {
+      gaze_sample = gaze_roi->current(xr_gaze::clock::now());
       active_map = xr_gaze::fill_map(gaze_map, encoder_params.width, encoder_params.height, encoder_params.video_format,
-                                     gaze_roi->current(xr_gaze::clock::now()));
+                                     gaze_sample);
       pic_params.qpDeltaMap = gaze_map.data();
       pic_params.qpDeltaMapSize = static_cast<uint32_t>(gaze_map.size());
     }
@@ -1112,6 +1114,7 @@ namespace nvenc {
 
     // Count completed bitstreams only, excluding any fallback after driver rejection.
     if (gaze_roi && lock_bitstream.bitstreamSizeInBytes) {
+      gaze_roi->encoded(active_map ? gaze_sample : std::nullopt, xr_gaze::clock::now());
       ++encoder_state.gaze_map_frames;
       encoder_state.gaze_active_frames += active_map;
       if ((active_map && encoder_state.gaze_active_frames == 1) || encoder_state.gaze_map_frames % 600 == 0) {

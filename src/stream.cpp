@@ -586,9 +586,13 @@ namespace stream {
     }
 
     int send(const std::string_view &payload, net::peer_t peer, bool haptics = false) {
-      auto packet = enet_packet_create(payload.data(), payload.size(), haptics ? 0 : ENET_PACKET_FLAG_RELIABLE);
+      return send_on_channel(payload, peer, haptics ? ML_HAPTICS_CHANNEL : 0, haptics ? 0 : ENET_PACKET_FLAG_RELIABLE);
+    }
+
+    int send_on_channel(const std::string_view &payload, net::peer_t peer, enet_uint8 channel, enet_uint32 flags) {
+      auto packet = enet_packet_create(payload.data(), payload.size(), flags);
       if (!packet) return -1;
-      if (enet_peer_send(peer, haptics ? ML_HAPTICS_CHANNEL : 0, packet)) {
+      if (enet_peer_send(peer, channel, packet)) {
         enet_packet_destroy(packet);
 
         return -1;
@@ -1615,6 +1619,22 @@ namespace stream {
     return 0;
   }
 
+  static void send_gaze_feedback(session_t *session, xr_gaze::clock::time_point now) {
+    const auto &roi = session->config.monitor.gaze_roi;
+    if (!roi || !session->control.peer || session->config.controlProtocolType != 13 ||
+        !(session->config.encryptionFlagsEnabled & SS_ENC_CONTROL_V2)) {
+      return;
+    }
+    if (const auto packet = roi->take_feedback(now)) {
+      std::array<std::uint8_t, sizeof(control_encrypted_t) + crypto::cipher::round_to_pkcs7_padded(sizeof(*packet)) + crypto::cipher::tag_size> encrypted;
+      const auto payload = encode_control(session, {reinterpret_cast<const char *>(packet->data()), packet->size()}, encrypted);
+      if (!payload.empty()) {
+        // Loss is preferable to replaying a stale point or delaying reliable input.
+        session->broadcast_ref->control_server.send_on_channel(payload, session->control.peer, 0, 0);
+      }
+    }
+  }
+
   int send_hdr_mode(session_t *session, video::hdr_info_t hdr_info) {
     if (!session->control.peer) {
       BOOST_LOG(warning) << "Couldn't send HDR mode, still waiting for PING from Moonlight"sv;
@@ -2233,6 +2253,7 @@ namespace stream {
 
             // The sample period (500 ms) is longer than this loop's ENet wait.
             tick_adaptive_pacing(session, now);
+            send_gaze_feedback(session, now);
           }
 
           ++pos;

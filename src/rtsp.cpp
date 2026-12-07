@@ -2157,6 +2157,9 @@ namespace rtsp_stream {
     }
     if (session->gaze_roi_offered) {
       ss << "a=" << xr_gaze::attribute << ":1"sv << std::endl;
+      if (session->rtsp_cipher) {
+        ss << "a=" << xr_gaze::feedback_attribute << ":1"sv << std::endl;
+      }
     }
 
     session->mic_opus_offered = xr_mic::enabled.load() && !session->input_only &&
@@ -2453,7 +2456,12 @@ namespace rtsp_stream {
       if (roi != args.end() && xr_gaze::negotiated(session->gaze_roi_allowed && session->gaze_roi_offered && video::native_gaze_roi_available.load(),
           roi->second, config.controlProtocolType == 13 && (config.encryptionFlagsEnabled & SS_ENC_CONTROL_V2),
           config.monitor.input_only, config.monitor.videoFormat)) {
-        config.monitor.gaze_roi = std::make_shared<xr_gaze::state_t>();
+        const auto feedback = args.find(xr_gaze::feedback_attribute);
+        const bool report = session->rtsp_cipher && feedback != args.end() && feedback->second == "1"sv;
+        config.monitor.gaze_roi = std::make_shared<xr_gaze::state_t>(report);
+        if (report) {
+          BOOST_LOG(info) << "XR: encrypted encoder ROI feedback negotiated";
+        }
         BOOST_LOG(info) << "XR: encrypted gaze ROI negotiated";
       }
 

@@ -62,3 +62,47 @@ TEST(XrGaze, RasterAndNeutralFallback) {
   EXPECT_FALSE(xr_gaze::fill_map(map, 1920, 1080, 0, std::nullopt));
   EXPECT_TRUE(std::all_of(map.begin(), map.end(), [](auto qp) { return qp == 0; }));
 }
+
+TEST(XrGaze, EncryptedFeedbackIsOptInAndReportsOnlyCompletedEncodes) {
+  const auto t = xr_gaze::clock::now();
+  xr_gaze::state_t legacy;
+  legacy.encoded(xr_gaze::point_t {5, 6}, t);
+  EXPECT_FALSE(legacy.take_feedback(t));
+
+  xr_gaze::state_t session(true);
+  ASSERT_TRUE(session.receive("\x07\x00\x01\x00\x34\x12\xcd\xab"sv, t));
+  EXPECT_FALSE(session.take_feedback(t));
+  session.encoded(session.current(t), t);
+  // A later input must not move the marker before it has actually been encoded.
+  ASSERT_TRUE(session.receive("\x08\x00\x01\x00\x11\x11\x22\x22"sv, t));
+  const xr_gaze::feedback_packet_t expected {
+    0x12, 0x55, 16, 0, 0, 0, 1, 0, 0x34, 0x12, 0xcd, 0xab, 1, 0, 0, 0, 1, 0, 0, 0
+  };
+  EXPECT_EQ(session.take_feedback(t), expected);
+  EXPECT_FALSE(session.take_feedback(t + 1ms));
+  session.encoded(session.current(t), t + 10ms);
+  session.encoded(std::nullopt, t + 50ms);
+  EXPECT_FALSE(session.take_feedback(t + 99ms));
+  const xr_gaze::feedback_packet_t cleared {
+    0x12, 0x55, 16, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0
+  };
+  EXPECT_EQ(session.take_feedback(t + 100ms), cleared);
+  EXPECT_FALSE(session.take_feedback(t + 200ms));
+  session.encoded(xr_gaze::point_t {99, 55}, t + 210ms);
+  EXPECT_FALSE(session.take_feedback(t + 460ms));
+}
+
+TEST(XrGaze, FeedbackTotalsPreserveHighWordsAndStaySessionLocal) {
+  xr_gaze::state_t a(true), b(true);
+  const auto t = xr_gaze::clock::now();
+  for (int i = 0; i < 65537; ++i) {
+    a.encoded(xr_gaze::point_t {1, 2}, t);
+  }
+  EXPECT_FALSE(b.take_feedback(t));
+  const auto msg = a.take_feedback(t);
+  ASSERT_TRUE(msg);
+  EXPECT_EQ((*msg)[12], 1);
+  EXPECT_EQ((*msg)[14], 1);
+  EXPECT_EQ((*msg)[16], 1);
+  EXPECT_EQ((*msg)[18], 1);
+}
