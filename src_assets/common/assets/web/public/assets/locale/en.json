@@ -947,6 +947,8 @@
     "control_peer_timeout_desc": "Host ENet control retry timeout in milliseconds (0 to 86399999). 0 keeps the default thresholds of 5 and 30 seconds. To tolerate network drops, also raise Ping Timeout and use a client with a matching retry window. Explicit termination is unaffected.",
     "ping_timeout": "Ping Timeout",
     "ping_timeout_desc": "How long to wait in milliseconds for data from moonlight before shutting down the stream",
+    "xr_gaze_roi": "Allow gaze-based video encoding",
+    "xr_gaze_roi_desc": "Allows this device to request more detail where you look. Also enable “Share gaze region for video encoding” in Moonlight XR. Requires encrypted control and native NVIDIA NVENC with H.264 or HEVC. Takes effect on the next stream.",
     "video_max_batch_size_kb": "Max Video Batch Size",
     "video_max_batch_size_kb_desc": "Maximum size in KiB for each outgoing video send batch. The default is 64 KiB. Lower values can improve stream stability on cheaper switches, routers, and Wi-Fi gear, at the cost of less than 1 ms of extra host-side delay. PyroWave resolves its batch size automatically.",
     "pacing_batch_demand_limit": "Demand-Based Video Batch Sizing",

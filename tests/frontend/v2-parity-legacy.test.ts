@@ -134,6 +134,21 @@ describe('legacy configuration behavior', () => {
 
 
 describe('legacy client network overrides', () => {
+  it('allows the device to block gaze encoding without changing global configuration', async () => {
+    const { store, pinia } = setupConfig({}, 'windows');
+    const overrides = { xr_gaze_roi: false };
+    const wrapper = mount(AppEditConfigOverridesSection, {
+      props: { scopeLabel: 'client', overrides },
+      global: { plugins: plugins(pinia), components: { NTag } },
+    });
+    const toggle = wrapper.get('#xr_gaze_roi_cb');
+    expect(toggle.attributes('aria-checked')).toBe('false');
+    await toggle.trigger('click');
+    expect(overrides.xr_gaze_roi).toBe(true);
+    expect(store.config).not.toHaveProperty('xr_gaze_roi');
+    wrapper.unmount();
+  });
+
   it('edits pacing without changing the inherited policy or an existing batch limit', async () => {
     const { store, pinia } = setupConfig({}, 'windows');
     const overrides = { video_max_batch_size_kb: '16', host_adaptive_pacing: true };

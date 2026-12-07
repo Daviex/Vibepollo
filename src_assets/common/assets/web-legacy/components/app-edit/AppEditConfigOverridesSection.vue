@@ -1021,7 +1021,7 @@ const ALLOWED_OVERRIDE_KEYS = new Set<string>([
 
 function isAllowedKey(key: string): boolean {
   if (!key) return false;
-  if (key === 'host_adaptive_pacing' || key === 'video_max_batch_size_kb') {
+  if (key === 'host_adaptive_pacing' || key === 'video_max_batch_size_kb' || key === 'xr_gaze_roi') {
     return props.scopeLabel === 'client';
   }
   return ALLOWED_OVERRIDE_KEYS.has(key);
@@ -1082,6 +1082,8 @@ function cloneValue(v: unknown): unknown {
 }
 
 function getGlobalValue(key: string): unknown {
+  // Device-only permission. The client must still request it for each stream.
+  if (key === 'xr_gaze_roi') return true;
   try {
     const state = getConfigState();
     const cur = state?.[key];
@@ -1418,7 +1420,9 @@ const allEntries = computed<Entry[]>(() => {
     const groupName = groupNameFor(groupId, String((tab as any)?.name ?? groupId));
     const options = (tab as any)?.options ?? {};
     if (!options || typeof options !== 'object') continue;
-    for (const key of Object.keys(options)) {
+    const keys = Object.keys(options);
+    if (groupId === 'network' && props.scopeLabel === 'client') keys.push('xr_gaze_roi');
+    for (const key of keys) {
       if (!isAllowedKey(key)) continue;
       const globalValue = getGlobalValue(key);
       const selectOptions = getOverrideSelectOptions(key, {

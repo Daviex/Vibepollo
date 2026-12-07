@@ -827,6 +827,8 @@
     "output_name_desc_windows": "Specifica manualmente un display id da usare per la cattura. Se lasciato vuoto, viene catturato il display primario. Nota: Se hai specificato una GPU sopra, questo display deve essere collegato a quella GPU. Durante l'avvio di Vibepollo dovresti vedere la lista dei display individuati. Esempio sotto; l'output può essere trovato nella pagina di Troubleshooting.",
     "ping_timeout": "Timeout Ping",
     "ping_timeout_desc": "Per quanti millisecondi attendere dati da Moonlight prima di chiudere lo streaming",
+    "xr_gaze_roi": "Consenti codifica video in base allo sguardo",
+    "xr_gaze_roi_desc": "Consente al dispositivo di richiedere più dettaglio nella zona che guardi. Attiva anche “Share gaze region for video encoding” in Moonlight XR. Richiede un canale di controllo cifrato e NVIDIA NVENC nativo con H.264 o HEVC. La modifica si applica al prossimo streaming.",
     "video_max_batch_size_kb": "Dimensione massima batch video",
     "video_max_batch_size_kb_desc": "Dimensione massima in KiB per ogni batch di invio video in uscita. Il valore predefinito è 64 KiB. Valori più bassi possono migliorare la stabilità dello stream su switch, router e dispositivi Wi-Fi economici, al costo di meno di 1 ms di ritardo extra lato host.",
     "pkey": "Chiave Privata",

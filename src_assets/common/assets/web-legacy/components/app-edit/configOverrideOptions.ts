@@ -26,6 +26,7 @@ const BOOLEAN_OVERRIDE_KEYS = new Set<string>([
   'frame_limiter_enable',
   'high_resolution_scrolling',
   'host_adaptive_pacing',
+  'xr_gaze_roi',
   'key_rightalt_to_key_win',
   'keyboard',
   'motion_as_ds4',

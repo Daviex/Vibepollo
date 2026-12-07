@@ -101,8 +101,11 @@ const fieldsByKey = computed(() => {
   return fields;
 });
 
+// The host only reads this permission from the authenticated device.
+const gazePermission: SettingsField = { key: 'xr_gaze_roi', kind: 'boolean' };
+
 function fieldFor(key: string): SettingsField | undefined {
-  const field = settingsFields.get(key);
+  const field = key === gazePermission.key ? gazePermission : settingsFields.get(key);
   return field ? fieldForPlatform(field, String(props.metadata.platform ?? '')) : undefined;
 }
 
@@ -110,6 +113,7 @@ function isAllowed(key: string): boolean {
   // Both application and client overrides are runtime-scoped by the backend
   // allowlist; global identity, network, filesystem, and updater settings are
   // never safe to expose from an override editor.
+  if (key === gazePermission.key) return props.scope === 'client';
   return clientOverrideableKeys.has(key);
 }
 
@@ -145,6 +149,7 @@ function hasOverride(key: string): boolean {
 }
 
 function inheritedValue(key: string): unknown {
+  if (key === gazePermission.key) return true;
   return props.baseValues[key] ?? settingsDefaults[key];
 }
 
@@ -200,7 +205,9 @@ const catalogGroups = computed(() => {
         ? t(`ui.settings.categories.${category.id}.label`)
         : humanize(category.id),
       fields: category.groups
-        .flatMap((group) => group.fields)
+        .flatMap((group) =>
+          group.id === 'video_quality' ? [...group.fields, gazePermission] : group.fields,
+        )
         .filter((field) => {
           if (
             !matchesPlatform(field, String(props.metadata.platform ?? '')) ||

@@ -305,6 +305,29 @@ test('ViGEm diagnostic failure remains silent and controller false strings disab
   expect(disabled.vigem).toBe(0);
 });
 
+test('gaze permission defaults to allow and can be denied for just one device', async ({ page }) => {
+  const calls = await installFixture(page, { overrides: { host_adaptive_pacing: true } });
+  await page.goto('/v2/devices');
+  await page
+    .locator('.device-row')
+    .filter({ hasText: 'Bedroom' })
+    .getByRole('button', { name: 'Edit device' })
+    .click();
+  await page.locator('#client-beta-override-catalog-toggle').click();
+  await page.getByRole('button', { name: /Allow gaze-based video encoding/ }).click();
+  const permission = page.locator('#client-beta-override-xr_gaze_roi');
+  await expect(permission).toBeChecked();
+  await expect(page.getByText(/Share gaze region for video encoding/).first()).toBeVisible();
+  await permission.press('Space');
+  await expect(permission).not.toBeChecked();
+  await page.getByRole('button', { name: 'Save device', exact: true }).click();
+  await expect.poll(() => calls.updates.length).toBe(1);
+  expect(calls.updates[0]).toMatchObject({
+    uuid: 'beta',
+    config_overrides: { host_adaptive_pacing: true, xr_gaze_roi: false },
+  });
+});
+
 test('adaptive packet pacing saves only on the edited device and preserves its batch size', async ({
   page,
 }) => {
