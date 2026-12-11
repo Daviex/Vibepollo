@@ -547,6 +547,30 @@ TEST(ConcatAndInsertTests, ConcatSmallStrideTest) {
   ASSERT_EQ(res, expected);
 }
 
+TEST(ConcatAndInsertTests, PreservesBinaryPayloadAcrossEverySplit) {
+  const std::string_view bytes {"\x00\x80\xff\x22\x01\x00\x57\xa2\x63", 9};
+  for (const auto insert_size : {0u, 1u, 32u}) {
+    for (const auto slice_size : {1u, 3u, 4u, 9u, 1376u}) {
+      std::vector<std::uint8_t> expected;
+      for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (i % slice_size == 0) {
+          expected.insert(expected.end(), insert_size, 0);
+        }
+        expected.push_back(static_cast<std::uint8_t>(bytes[i]));
+      }
+      for (std::size_t split = 0; split <= bytes.size(); ++split) {
+        EXPECT_EQ(stream::concat_and_insert(insert_size, slice_size, bytes.substr(0, split), bytes.substr(split)), expected)
+          << "insert " << insert_size << ", slice " << slice_size << ", split " << split;
+      }
+    }
+  }
+}
+
+TEST(ConcatAndInsertTests, NoHeaderWithoutPayloadOrValidStride) {
+  EXPECT_TRUE(stream::concat_and_insert(32, 1376, {}, {}).empty());
+  EXPECT_TRUE(stream::concat_and_insert(32, 0, "frame", "image").empty());
+}
+
 TEST(ControlPacketParsing, RejectsRuntPacketsBeforeReadingType) {
   EXPECT_FALSE(stream::decode_control_packet({}));
 
