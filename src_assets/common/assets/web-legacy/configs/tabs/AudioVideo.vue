@@ -283,6 +283,13 @@ function selectVirtualDisplayLayout(v: unknown) {
           v-model="config.install_steam_audio_drivers"
           class="mb-3"
         />
+
+        <ConfigFieldRenderer
+          setting-key="xr_microphone"
+          v-model="config.xr_microphone"
+          kind="checkbox"
+          class="mb-3"
+        />
       </template>
     </PlatformLayout>
 

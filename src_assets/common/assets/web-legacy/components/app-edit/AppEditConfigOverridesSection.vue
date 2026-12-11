@@ -22,7 +22,42 @@
       </div>
     </div>
 
-    <div class="min-w-0 space-y-3">
+    <section v-if="scopeLabel === 'client'" class="min-w-0 space-y-3">
+      <h4 class="text-sm font-semibold">{{ $t('config.xr_section') }}</h4>
+      <div class="rounded-xl border border-dark/10 dark:border-light/10 divide-y divide-dark/10 dark:divide-light/10">
+        <ConfigSelectField
+          id="xr_stream_profile"
+          class="p-4"
+          size="small"
+          :label="$t('config.xr_stream_profile')"
+          :desc="$t('config.xr_stream_profile_desc')"
+          :options="xrProfileOptions"
+          :model-value="String(overrides['xr_stream_profile'] ?? '')"
+          @update:model-value="setXrProfile"
+        />
+        <ConfigFieldRenderer
+          v-for="key in xrPermissions"
+          :key="key"
+          class="p-4"
+          :setting-key="key"
+          :label="labelFor(key)"
+          :desc="descFor(key)"
+          kind="checkbox"
+          size="small"
+          :default-value="getGlobalValue(key)"
+          :model-value="xrPermissionValue(key)"
+          @update:model-value="(value) => setOverrideKey(key, value)"
+        >
+          <template #actions>
+            <n-button v-if="key in overrides" size="tiny" tertiary @click="clearOverrideKey(key)">
+              {{ $t('config.xr_profile_inherit') }}
+            </n-button>
+          </template>
+        </ConfigFieldRenderer>
+      </div>
+    </section>
+
+    <div v-if="scopeLabel !== 'client' || overrideEntries.length" class="min-w-0 space-y-3">
       <div class="override-summary-row">
         <div class="min-w-0 space-y-1">
           <h4 class="text-xs font-semibold uppercase tracking-wide opacity-70">
@@ -887,6 +922,9 @@ const HIDDEN_OVERRIDE_KEYS = new Set<string>([
 ]);
 
 function isHiddenOverrideKey(key: string): boolean {
+  // Keep the dedicated XR controls out of the generic editor and its modal.
+  if (key === 'xr_stream_profile' || key === 'xr_gaze_roi') return true;
+  if (key === 'xr_microphone' && (props.scopeLabel === 'client' || !isWindowsPlatform())) return true;
   return HIDDEN_OVERRIDE_KEYS.has(key);
 }
 
@@ -1021,7 +1059,8 @@ const ALLOWED_OVERRIDE_KEYS = new Set<string>([
 
 function isAllowedKey(key: string): boolean {
   if (!key) return false;
-  if (key === 'host_adaptive_pacing' || key === 'video_max_batch_size_kb' || key === 'xr_gaze_roi') {
+  if (key === 'xr_microphone') return isWindowsPlatform() && props.scopeLabel !== 'client';
+  if (key === 'host_adaptive_pacing' || key === 'video_max_batch_size_kb') {
     return props.scopeLabel === 'client';
   }
   return ALLOWED_OVERRIDE_KEYS.has(key);
@@ -1032,6 +1071,7 @@ const OVERRIDE_LABEL_KEYS: Record<string, string> = {
 };
 const OVERRIDE_DESC_KEYS: Record<string, string> = {
   dd_virtual_display_scale: 'config.virtual_display_scale_desc',
+  xr_microphone: 'config.xr_microphone_override_desc',
 };
 
 function groupNameFor(groupId: string, fallback: string): string {
@@ -1214,6 +1254,28 @@ function isSyntheticKey(key: string): boolean {
 
 function isWindowsPlatform(): boolean {
   return platformKey() === 'windows';
+}
+
+const xrProfileOptions = computed(() => [
+  { value: '', label: t('config.xr_profile_inherit') },
+  { value: 'balanced', label: t('config.xr_profile_balanced') },
+  { value: 'resilient', label: t('config.xr_profile_resilient') },
+]);
+
+function setXrProfile(value: string | number | null): void {
+  if (value) setOverrideKey('xr_stream_profile', value);
+  else clearOverrideKey('xr_stream_profile');
+}
+
+const xrPermissions = computed(() =>
+  isWindowsPlatform() ? ['xr_gaze_roi', 'xr_microphone'] : ['xr_gaze_roi'],
+);
+
+function xrPermissionValue(key: string, target: EditTarget = 'live'): boolean {
+  const source = getOverridesSource(target);
+  const value = key in source ? source[key] : getGlobalValue(key);
+  // Keep imported values denied unless the device policy recognises them.
+  return value === true || value === 1 || value === 'true' || value === '1' || value === 'enabled';
 }
 
 function getOverrideStringFor(target: EditTarget, key: string): string | null {
@@ -1421,7 +1483,6 @@ const allEntries = computed<Entry[]>(() => {
     const options = (tab as any)?.options ?? {};
     if (!options || typeof options !== 'object') continue;
     const keys = Object.keys(options);
-    if (groupId === 'network' && props.scopeLabel === 'client') keys.push('xr_gaze_roi');
     for (const key of keys) {
       if (!isAllowedKey(key)) continue;
       const globalValue = getGlobalValue(key);
@@ -1803,7 +1864,12 @@ const modalOverrideEntries = computed<Entry[]>(() =>
   mapEntries([...visibleDraftOverrideKeys.value, ...draftSyntheticKeys.value]),
 );
 
-const activeOverrideCount = computed(() => overrideEntries.value.length);
+const activeOverrideCount = computed(() => {
+  const xrCount = props.scopeLabel === 'client'
+    ? ['xr_stream_profile', ...xrPermissions.value].filter((key) => key in overrides.value).length
+    : 0;
+  return overrideEntries.value.length + xrCount;
+});
 
 function formatValue(v: unknown): string {
   if (v === null) return 'null';
@@ -1842,6 +1908,7 @@ function rawOverrideValueFor(target: EditTarget, key: string): unknown {
 
 function renderedOverrideValueFor(target: EditTarget, key: string): unknown {
   const value = rawOverrideValueFor(target, key);
+  if (key === 'xr_microphone') return xrPermissionValue(key, target);
   if (editorKind(key, target) === 'select' && value !== null && value !== undefined) {
     return String(value);
   }

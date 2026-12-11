@@ -144,6 +144,12 @@ async function installFixture(page: Page, options: FixtureOptions = {}) {
       const payload = request.postDataJSON() as Record<string, unknown>;
       calls.updates.push(payload);
       options.catalogRequested = Boolean(payload.requested_resolution_only);
+      if (payload.uuid === 'beta' && payload.config_overrides) {
+        // The real paired-device reply returns string values after saving.
+        options.overrides = Object.fromEntries(
+          Object.entries(payload.config_overrides).map(([key, value]) => [key, String(value)]),
+        );
+      }
     } else if (path === '/api/clients/hdr-profiles') {
       body = { status: true, profiles: [] };
     } else if (path === '/api/display-devices') {
@@ -303,6 +309,89 @@ test('ViGEm diagnostic failure remains silent and controller false strings disab
   await page.goto('/v2/');
   await expect(page.getByText('Virtual Gamepad Driver (ViGEm) not installed')).toHaveCount(0);
   expect(disabled.vigem).toBe(0);
+});
+
+test('XR profile survives reopening and resets without rewriting transport or permission overrides', async ({ page }) => {
+  const overrides = {
+    host_adaptive_pacing: 'false',
+    video_max_batch_size_kb: '32',
+    fec_percentage: '14',
+    xr_gaze_roi: 'on',
+    xr_microphone: 'false',
+    dd_virtual_display_scale: '125',
+  };
+  const calls = await installFixture(page, { overrides });
+  const open = async () => {
+    await page.goto('/v2/devices');
+    await page.locator('.device-row').filter({ hasText: 'Bedroom' })
+      .getByRole('button', { name: 'Edit device' }).click();
+  };
+  const profile = page.locator('#client-beta-override-xr_stream_profile');
+  const scale = page.locator('#client-beta-display-scale');
+  const gaze = page.locator('#client-beta-override-xr_gaze_roi');
+  const mic = page.locator('#client-beta-override-xr_microphone');
+  const save = page.getByRole('button', { name: 'Save device', exact: true });
+  await open();
+  await expect(profile).toHaveValue('');
+  await expect(profile.locator('option')).toHaveText([
+    'Use inherited settings', 'Balanced · 20% FEC', 'Resilient · 30% FEC',
+  ]);
+  await expect(scale).toHaveValue('125');
+  await profile.selectOption('balanced');
+  await profile.selectOption('resilient');
+  await expect(gaze).not.toBeChecked();
+  await expect(mic).not.toBeChecked();
+  await save.click();
+  await expect.poll(() => calls.updates.length).toBe(1);
+  expect(calls.updates[0]?.config_overrides).toEqual({ ...overrides, xr_stream_profile: 'resilient' });
+  await open();
+  await expect(profile).toHaveValue('resilient');
+  await profile.selectOption('');
+  await scale.selectOption('');
+  await save.click();
+  await expect.poll(() => calls.updates.length).toBe(2);
+  const expected = { ...overrides };
+  Reflect.deleteProperty(expected, 'dd_virtual_display_scale');
+  expect(calls.updates[1]?.config_overrides).toEqual(expected);
+  await open();
+  await expect(profile).toHaveValue('');
+  await expect(scale).toHaveValue('');
+  await expect(gaze).not.toBeChecked();
+  await expect(mic).not.toBeChecked();
+});
+
+test('XR permissions can be changed or inherited independently at handheld width', async ({ page }) => {
+  const calls = await installFixture(page, { overrides: { xr_stream_profile: 'balanced' } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/v2/devices');
+  await page.locator('.device-row').filter({ hasText: 'Bedroom' })
+    .getByRole('button', { name: 'Edit device' }).click();
+  const gaze = page.locator('#client-beta-override-xr_gaze_roi');
+  const mic = page.locator('#client-beta-override-xr_microphone');
+  await expect(gaze).toBeChecked();
+  await expect(mic).not.toBeChecked();
+  await gaze.press('Space');
+  await mic.press('Space');
+  await expect(mic).toBeChecked();
+  await expect(gaze).not.toBeChecked();
+  await page.getByRole('button', { name: /Remove.*Steam Frame microphone/ }).click();
+  await expect(mic).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Save device', exact: true }).click();
+  await expect.poll(() => calls.updates.length).toBe(1);
+  expect(calls.updates[0]?.config_overrides).toEqual({ xr_stream_profile: 'balanced', xr_gaze_roi: false });
+});
+
+test('XR defaults create no permissions, and a Linux host has no microphone toggle', async ({ page }) => {
+  const calls = await installFixture(page, { platform: 'linux' });
+  await page.goto('/v2/devices');
+  await page.locator('.device-row').filter({ hasText: 'Bedroom' })
+    .getByRole('button', { name: 'Edit device' }).click();
+  await expect(page.locator('#client-beta-override-xr_microphone')).toHaveCount(0);
+  await page.locator('#client-beta-override-xr_stream_profile').selectOption('balanced');
+  await page.getByRole('button', { name: 'Save device', exact: true }).click();
+  await expect.poll(() => calls.updates.length).toBe(1);
+  expect(calls.updates[0]?.config_overrides).toEqual({ xr_stream_profile: 'balanced' });
 });
 
 test('gaze permission defaults to allow and can be denied for just one device', async ({ page }) => {

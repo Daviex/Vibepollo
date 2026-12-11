@@ -103,8 +103,27 @@ const fieldsByKey = computed(() => {
 
 // The host only reads this permission from the authenticated device.
 const gazePermission: SettingsField = { key: 'xr_gaze_roi', kind: 'boolean' };
+const xrProfile: SettingsField = {
+  key: 'xr_stream_profile',
+  kind: 'select',
+  options: [
+    { value: '', labelKey: 'config.xr_profile_inherit' },
+    { value: 'balanced', labelKey: 'config.xr_profile_balanced' },
+    { value: 'resilient', labelKey: 'config.xr_profile_resilient' },
+  ],
+};
+
+const xrKeys = computed(() => {
+  if (props.scope !== 'client') return [];
+  const keys = [xrProfile.key, gazePermission.key];
+  if (matchesPlatform({ platform: 'windows' }, props.metadata.platform ?? '')) {
+    keys.push('xr_microphone');
+  }
+  return keys;
+});
 
 function fieldFor(key: string): SettingsField | undefined {
+  if (key === xrProfile.key) return xrProfile;
   const field = key === gazePermission.key ? gazePermission : settingsFields.get(key);
   return field ? fieldForPlatform(field, String(props.metadata.platform ?? '')) : undefined;
 }
@@ -124,6 +143,7 @@ function labelFor(key: string): string {
 }
 
 function descriptionFor(key: string): string {
+  if (key === 'xr_microphone') return t('config.xr_microphone_override_desc');
   const field = fieldFor(key);
   const candidates = [
     field?.descriptionKey,
@@ -180,6 +200,7 @@ const virtualDisplayOnlyKeys = new Set([
 
 function isHiddenForDisplay(key: string): boolean {
   return (
+    (props.scope !== 'client' && (key === xrProfile.key || key === gazePermission.key)) ||
     props.hiddenKeys.includes(key) ||
     (props.displaySelection === 'physical' && virtualDisplayOnlyKeys.has(key))
   );
@@ -251,6 +272,7 @@ const filteredCatalogCount = computed(() =>
 
 const activeGroups = computed(() => {
   const remaining = new Set(overrideKeys.value);
+  for (const key of xrKeys.value) remaining.delete(key);
   const groups = catalogGroups.value
     .map((category) => ({
       id: category.id,
@@ -258,6 +280,9 @@ const activeGroups = computed(() => {
       keys: category.fields.map((field) => field.key).filter((key) => remaining.delete(key)),
     }))
     .filter((category) => category.keys.length);
+  if (xrKeys.value.length) {
+    groups.unshift({ id: 'xr', label: t('config.xr_section'), keys: xrKeys.value });
+  }
   if (remaining.size) {
     groups.push({
       id: 'additional',
@@ -336,7 +361,12 @@ function controlValue(key: string): string {
 }
 
 function booleanValue(key: string): boolean {
-  const value = readValue(key);
+  const value = hasOverride(key) ? readValue(key) : inheritedValue(key);
+  // Match device_allows() exactly, including its fail-closed handling of
+  // unrecognised strings from imported configuration.
+  if (key === gazePermission.key || key === 'xr_microphone') {
+    return value === true || value === 1 || value === 'true' || value === '1' || value === 'enabled';
+  }
   return (
     value === true ||
     ['1', 'true', 'yes', 'on', 'enabled'].includes(String(value).toLocaleLowerCase())
@@ -351,7 +381,9 @@ function setValue(key: string, value: unknown): void {
 function updateFromEvent(key: string, event: Event): void {
   const field = fieldFor(key);
   const target = event.target as HTMLInputElement | HTMLSelectElement;
-  if (field?.source === 'gpu') {
+  if (key === xrProfile.key && !target.value) {
+    removeOverride(key);
+  } else if (field?.source === 'gpu') {
     const selected = gpuOptions().find((option) => option.value === target.value);
     const next = {
       ...props.modelValue,
@@ -390,7 +422,8 @@ function removeOverride(key: string): void {
   if (key === 'adapter_name') delete next.adapter_pnp_id;
   emitOverrides(next);
   announcement.value = `${t('_common.remove')}: ${labelFor(key)}`;
-  void nextTick(() => document.getElementById(`${props.controlIdPrefix}-catalog-${key}`)?.focus());
+  if (xrKeys.value.includes(key)) void focusOverride(key);
+  else void nextTick(() => document.getElementById(`${props.controlIdPrefix}-catalog-${key}`)?.focus());
 }
 
 async function focusOverride(key: string): Promise<void> {
@@ -508,7 +541,7 @@ async function focusOverride(key: string): Promise<void> {
     </aside>
 
     <div class="settings-overrides__editor">
-      <div class="settings-overrides__pane-heading settings-overrides__active-heading">
+      <div v-if="scope !== 'client'" class="settings-overrides__pane-heading settings-overrides__active-heading">
         <div>
           <h4>{{ t('apps.overrides.active_overrides') }}</h4>
           <p>{{ t('apps.overrides.new_settings_hint') }}</p>
@@ -516,7 +549,7 @@ async function focusOverride(key: string): Promise<void> {
       </div>
       <div class="vs-sr-only" aria-live="polite">{{ announcement }}</div>
 
-      <div v-if="overrideKeys.length" class="settings-overrides__active-groups">
+      <div v-if="activeGroups.length" class="settings-overrides__active-groups">
         <section v-for="category in activeGroups" :key="category.id">
           <h5>{{ category.label }}</h5>
           <div class="vs-settings-group settings-overrides__list">
@@ -532,7 +565,7 @@ async function focusOverride(key: string): Promise<void> {
             >
               <template #description>
                 <span v-if="descriptionFor(key)">{{ descriptionFor(key) }}</span>
-                <span class="settings-overrides__inherited">
+                <span v-if="key !== xrProfile.key" class="settings-overrides__inherited">
                   {{ t('_common.inherited') }}: {{ inheritedDisplayValue(key) }}
                 </span>
               </template>
@@ -595,6 +628,7 @@ async function focusOverride(key: string): Promise<void> {
                     @input="updateFromEvent(key, $event)"
                   />
                   <AppButton
+                    v-if="hasOverride(key) && key !== xrProfile.key"
                     variant="tertiary"
                     size="compact"
                     icon="trash"
@@ -627,6 +661,7 @@ async function focusOverride(key: string): Promise<void> {
 <style scoped>
 .settings-overrides {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   container-name: settings-overrides;
   container-type: inline-size;
   min-inline-size: 0;
@@ -875,10 +910,14 @@ async function focusOverride(key: string): Promise<void> {
   display: grid;
   inline-size: 100%;
   min-inline-size: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   justify-content: stretch;
   gap: var(--vs-space-8);
+}
+
+.settings-overrides__controls:has(> .vs-button) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .settings-overrides__controls > .vs-switch {
@@ -907,6 +946,10 @@ async function focusOverride(key: string): Promise<void> {
 }
 
 @container settings-overrides (max-width: 40rem) {
+  .settings-overrides__list :deep(.vs-setting-row.settings-overrides__list-row--switch) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .settings-overrides__heading,
   .settings-overrides__pane-heading {
     display: grid;

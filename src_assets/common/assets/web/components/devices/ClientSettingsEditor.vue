@@ -333,7 +333,9 @@ const peakBrightness = computed(() => {
 });
 
 const displayScale = computed(() => {
-  const value = Number(draft.configOverrides.dd_virtual_display_scale ?? '');
+  const override = draft.configOverrides.dd_virtual_display_scale;
+  if (override == null || override === '') return '';
+  const value = Number(override);
   return Number.isFinite(value) && (value === -1 || value === 0 || (value >= 100 && value <= 500))
     ? value
     : '';
@@ -886,6 +888,7 @@ function applyDisplaySelection(selection: ClientDisplaySelection): void {
 <style scoped>
 .client-settings-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   container-name: client-settings;
   container-type: inline-size;
   gap: var(--vs-space-24);
@@ -896,6 +899,7 @@ function applyDisplaySelection(selection: ClientDisplaySelection): void {
 
 .client-settings-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--vs-space-12);
   padding: var(--vs-space-16);
   border: var(--vs-border-width) solid var(--vs-color-border-subtle);

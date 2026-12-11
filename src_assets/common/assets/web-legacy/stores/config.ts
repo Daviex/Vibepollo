@@ -132,6 +132,7 @@ const defaultGroups = [
     options: {
       audio_sink: '',
       audio_sink_capture_only: 'disabled',
+      xr_microphone: false,
       virtual_sink: '',
       install_steam_audio_drivers: 'enabled',
       stream_audio: 'enabled',

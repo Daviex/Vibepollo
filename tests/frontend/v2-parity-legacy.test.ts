@@ -9,6 +9,7 @@ import DisplayDeviceOptions from '@/configs/tabs/audiovideo/DisplayDeviceOptions
 import { NInput, NButton } from 'naive-ui';
 import FrameLimiterStep from '@/configs/tabs/audiovideo/FrameLimiterStep.vue';
 import ConfigFieldRenderer from '@/ConfigFieldRenderer.vue';
+import ConfigSelectField from '@/ConfigSelectField.vue';
 import AppEditConfigOverridesSection from '@/components/app-edit/AppEditConfigOverridesSection.vue';
 import PlatformLayout from '@/PlatformLayout.vue';
 import { useConfigStore } from '@/stores/config';
@@ -134,6 +135,51 @@ describe('legacy configuration behavior', () => {
 
 
 describe('legacy client network overrides', () => {
+  it('stores the XR profile independently and restores inherited values on reset', async () => {
+    const { store, pinia } = setupConfig({}, 'windows');
+    const original = {
+      fec_percentage: '14', video_max_batch_size_kb: '32', host_adaptive_pacing: 'false',
+      xr_microphone: 'false', xr_gaze_roi: 'on',
+    };
+    const overrides = { ...original };
+    const open = () => mount(AppEditConfigOverridesSection, {
+      props: { scopeLabel: 'client', overrides },
+      global: { plugins: plugins(pinia), components: { NTag } },
+    });
+    const first = open();
+    expect(first.get('#xr_gaze_roi_cb').attributes('aria-checked')).toBe('false');
+    expect(first.get('#xr_microphone_cb').attributes('aria-checked')).toBe('false');
+    const select = first.findAllComponents(ConfigSelectField).find((field) => field.props('id') === 'xr_stream_profile')!;
+    expect(select.props('modelValue')).toBe('');
+    await select.vm.$emit('update:modelValue', 'balanced');
+    expect(overrides).toEqual({ ...original, xr_stream_profile: 'balanced' });
+    await select.vm.$emit('update:modelValue', 'resilient');
+    first.unmount();
+    const reopened = open();
+    const profile = reopened.findAllComponents(ConfigSelectField).find((field) => field.props('id') === 'xr_stream_profile')!;
+    expect(profile.props('modelValue')).toBe('resilient');
+    await profile.vm.$emit('update:modelValue', '');
+    expect(overrides).toEqual(original);
+    await reopened.get('#xr_microphone_cb').trigger('click');
+    expect(overrides.xr_microphone).toBe(true);
+    expect(store.config.xr_microphone).toBe(false);
+    expect(store.config).not.toHaveProperty('xr_stream_profile');
+    reopened.unmount();
+  });
+
+  it('only offers the XR profile to clients and hides the microphone outside Windows', () => {
+    const { pinia } = setupConfig({}, 'linux');
+    for (const scopeLabel of ['application', 'client']) {
+      const wrapper = mount(AppEditConfigOverridesSection, {
+        props: { scopeLabel, overrides: {} },
+        global: { plugins: plugins(pinia), components: { NTag } },
+      });
+      expect(wrapper.find('#xr_stream_profile').exists()).toBe(scopeLabel === 'client');
+      expect(wrapper.find('#xr_microphone_cb').exists()).toBe(false);
+      wrapper.unmount();
+    }
+  });
+
   it('allows the device to block gaze encoding without changing global configuration', async () => {
     const { store, pinia } = setupConfig({}, 'windows');
     const overrides = { xr_gaze_roi: false };
