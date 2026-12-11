@@ -91,6 +91,25 @@ int main(int argc, char **argv) {
     const auto defaults = config::video_packet_config_for_session({}, {});
     assert(!defaults.adaptive && defaults.batch_kib == 64);
     assert(frame.adaptive && frame.batch_kib == 16);
+  } else if (test == "xr_profiles_are_opt_in_and_explicit_device_keys_win") {
+    config::update_base_session_config_snapshot({{"fec_percentage", "18"}, {"host_adaptive_pacing", "false"}});
+    const vars_t app {{"fec_percentage", "25"}, {"video_max_batch_size_kb", "32"}, {"xr_stream_profile", "resilient"}};
+    const auto normal = config::video_packet_config_for_session(app, {});
+    assert(normal.profile == config::xr_profile_e::none && normal.fec_percentage == 25 && normal.batch_kib == 32);
+    const auto balanced = config::video_packet_config_for_session(app, {{"xr_stream_profile", "balanced"}});
+    assert(balanced.adaptive && balanced.batch_kib == 16 && balanced.fec_percentage == 20);
+    const auto robust = config::video_packet_config_for_session(app, {{"xr_stream_profile", "resilient"}});
+    assert(robust.profile == config::xr_profile_e::resilient && robust.fec_percentage == 30);
+    assert(robust.adaptive && robust.batch_kib == 16);
+    const auto custom = config::video_packet_config_for_session(app, {{"xr_stream_profile", "resilient"},
+      {"host_adaptive_pacing", "false"}, {"video_max_batch_size_kb", "64"}, {"fec_percentage", "22"}});
+    assert(!custom.adaptive && custom.batch_kib == 64 && custom.fec_percentage == 22);
+    const auto bad = config::video_packet_config_for_session({}, {{"xr_stream_profile", "fake"}});
+    assert(bad.profile == config::xr_profile_e::none && !bad.adaptive && bad.fec_percentage == 18);
+    const auto invalid = config::video_packet_config_for_session({}, {{"xr_stream_profile", "balanced"}, {"fec_percentage", "256"}});
+    assert(invalid.fec_percentage == 20);
+    const auto reset = config::video_packet_config_for_session({}, {});
+    assert(reset.fec_percentage == 18 && !reset.adaptive && reset.batch_kib == 64);
   } else if (test == "distinct_concurrent_clients") {
     vars_t app {{"guide_button_key", "122"}, {"guide_button_controller", "3"}};
     auto a = session_alloc(mail, config::guide_button_config_for_session(app, {{"guide_button_key", "124"}, {"guide_button_controller", "0"}}));

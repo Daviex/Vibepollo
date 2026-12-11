@@ -82,6 +82,7 @@ namespace rtsp_stream {
     std::string client_name;
     bool gaze_roi_allowed = false;  ///< Set from the authenticated device at launch or resume.
     bool gaze_roi_offered = false;
+    bool mic_opus_allowed = false;  ///< App and paired device can each veto the host setting.
     bool mic_opus_offered = false;
     bool mic_opus_accepted = false;
     std::string audio_codec_offered;  ///< Dolby codec offered during DESCRIBE, or empty when using Opus.

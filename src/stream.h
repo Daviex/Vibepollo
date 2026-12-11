@@ -59,6 +59,7 @@ namespace stream {
 
     int packetsize;
     int minRequiredFecPackets;
+    int fec_percentage = 20;  ///< Same snapshot used for RTSP budgeting, admission and the sender.
     int mlFeatureFlags;
     int controlProtocolType;
     int audioQosType;

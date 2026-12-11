@@ -13,6 +13,14 @@ TEST(XrMicrophone, OptInMustBeMutualAndRestrictedToGameClients) {
   EXPECT_FALSE(xr_mic::negotiated(true, "1", true, true, false));
 }
 
+TEST(XrMicrophone, DeviceOrAppMayVetoButNeverGrantHostPermission) {
+  EXPECT_TRUE(xr_mic::allows({}));
+  EXPECT_TRUE(xr_mic::allows({{"xr_microphone", "true"}}));
+  EXPECT_FALSE(xr_mic::allows({{"xr_microphone", "false"}}));
+  EXPECT_FALSE(xr_mic::allows({{"xr_microphone", "invalid1"}}));
+  EXPECT_FALSE(xr_mic::enabled.load());
+}
+
 TEST(XrMicrophone, BoundsChecksAndSequenceWrap) {
   xr_mic::queue_t queue;
   const auto t = xr_mic::clock::now();

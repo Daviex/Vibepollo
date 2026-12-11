@@ -785,7 +785,7 @@ namespace stream {
       std::atomic<std::uint16_t> last_encode_latency_us10 {0};  // in 1/10 ms units
       std::atomic<std::int64_t> last_frame_index {0};
       /// Index of the newest frame whose send began, or -1 before the first one.
-      /// Written only with host_adaptive_pacing, which fences client reports on it.
+      /// Fence client recovery reports even when adaptive pacing is off.
       std::atomic<std::int64_t> wire_frame_index {-1};
       /// Frames abandoned by a socket send failure; adaptive pacing treats a rise as loss.
       std::atomic<std::uint64_t> video_send_failures {0};
@@ -879,7 +879,7 @@ namespace stream {
       bitrate_override > 0 ? bitrate_override : config.monitor.bitrate,
       fps <= 4000 ? int(fps) : 4001,
       block - sizeof(video_packet_raw_t), block + prefix, sizeof(video_short_frame_header_t),
-      pyro ? std::max(config::stream.pyrowave_critical_fec_percentage, pyrowave::policy::MAX_DETAIL_FEC_PERCENTAGE) : config::stream.fec_percentage,
+      pyro ? std::max(config::stream.pyrowave_critical_fec_percentage, pyrowave::policy::MAX_DETAIL_FEC_PERCENTAGE) : config.fec_percentage,
       std::max(config.minRequiredFecPackets, pyro ? 2 : 0), pyro,
     });
   }
@@ -1766,18 +1766,12 @@ namespace stream {
     // Client to host SS_FRAME_FEC_STATUS: one report per FEC block that needed
     // recovery or was dropped. (Host to client, the same number is Set RGB LED.)
     server->map(pacing::fec_status_packet_type, [](session_t *session, const std::string_view &payload) {
-      if (!session->video.adaptive_pacing_enabled) {
-        // Off: behave as before this type had a handler.
-        BOOST_LOG(debug)
-          << "type [Unknown] { "sv << util::hex(pacing::fec_status_packet_type).to_string_view() << " }"sv << std::endl
-          << "---data---"sv << std::endl
-          << util::hex_vec(payload) << std::endl
-          << "---end data---"sv;
+      if (session->config.monitor.videoFormat == pyrowave::protocol::BITSTREAM_FORMAT) {
         return;
       }
       const auto last_sent = last_sent_frame(session);
       const auto report = session->video.fec_reports.record(payload, last_sent);
-      if (!report) {
+      if (!report || !session->video.adaptive_pacing_enabled) {
         return;
       }
       // record() accepted it, so `last_sent` is set.
@@ -2561,8 +2555,8 @@ namespace stream {
       // Critical shards receive baseline parity. Stable pictures at low cadence
       // may also protect detail, bounded by unused bitrate and FEC block capacity.
       const bool pyrowave_session = session->config.monitor.videoFormat == pyrowave::protocol::BITSTREAM_FORMAT;
-      auto fecPercentage = pyrowave_session ? 0 : config::stream.fec_percentage;
-      if (session->video.adaptive_pacing_enabled) {
+      auto fecPercentage = pyrowave_session ? 0 : session->config.fec_percentage;
+      if (!pyrowave_session) {
         session->stats.wire_frame_index.store(packet->frame_index(), std::memory_order_relaxed);
       }
 
@@ -2811,7 +2805,7 @@ namespace stream {
             wire_bytes,
             // The configured value: oversized frames zero fecPercentage for
             // themselves only and must not move the controller's wire floor.
-            config::stream.fec_percentage,
+            session->config.fec_percentage,
             min_parity_shards
           );
           pacing::adaptive_pacing_events_t events;
@@ -3657,6 +3651,18 @@ namespace stream {
     auto address = session->video.peer.address();
     session->video.qos = platf::enable_socket_qos(ref->video_sock.native_handle(), address, session->video.peer.port(), platf::qos_data_type_e::video, session->config.videoQosType != 0);
 
+    if (session->config.monitor.videoFormat != pyrowave::protocol::BITSTREAM_FORMAT) {
+      const auto profile = session->video.packets.profile;
+      BOOST_LOG(info) << "Video delivery: XR profile="
+                      << (profile == config::xr_profile_e::balanced ? "balanced" :
+                          profile == config::xr_profile_e::resilient ? "resilient" : "none")
+                      << ", adaptive=" << session->video.adaptive_pacing_enabled
+                      << ", max batch KiB=" << session->video.packets.batch_kib
+                      << ", FEC %=" << session->config.fec_percentage
+                      << ", requested kbps=" << session->config.monitor.client_requested_bitrate
+                      << ", encoder kbps=" << session->config.monitor.bitrate
+                      << ", video QoS requested=" << (session->config.videoQosType != 0);
+    }
     BOOST_LOG(debug) << "Start capturing Video"sv;
     video::capture(session->mail, session->config.monitor, session);
   }
@@ -4108,6 +4114,19 @@ namespace stream {
           BOOST_LOG(debug) << "Waiting for " << name << " to end...";
         }
       );
+      // Only the control thread writes the tracker. Read after controlEnd.
+      // Modern Moonlight clients send these best-effort reports instead of
+      // legacy loss counters. Silence is not proof of a lossless session.
+      if (!session.input_only && session.config.monitor.videoFormat != pyrowave::protocol::BITSTREAM_FORMAT) {
+        const auto &fec = session.video.fec_reports;
+        BOOST_LOG(info) << "Video recovery (client reports): frames sent=" << session.stats.frames_sent.load()
+                        << ", reports=" << fec.reports() << ", recovered blocks=" << fec.recovered_blocks()
+                        << ", unrecoverable blocks=" << fec.unrecoverable_blocks()
+                        << ", frames with unrecoverable blocks=" << fec.unrecoverable_frames()
+                        << ", duplicates=" << fec.duplicate_reports() << ", rejected=" << fec.invalid_reports()
+                        << ", local send failures=" << session.stats.video_send_failures.load()
+                        << ", FEC %=" << session.config.fec_percentage;
+      }
       // Watchdog coverage ends with the thread joins, which are the unbounded and
       // unrecoverable part. Everything below waits on the process-wide lifecycle
       // gate, which other threads legitimately hold for much longer than

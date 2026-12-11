@@ -45,6 +45,7 @@ struct config_t {
                framerate = 120, encodingFramerate = 120000, framerateX100 = 12000;
            bool input_only = false; } monitor;
   int packetsize = 1392, encryptionFlagsEnabled = 0, minRequiredFecPackets = 2;
+  int fec_percentage = 20;
 };
 struct session_t;
 struct control_server_t { sync_util::sync_t<std::vector<session_t *>> _sessions; };
@@ -216,6 +217,18 @@ TEST(VideoPacingIntegration, AdaptiveSettingIsLocalToEachTransport) {
   EXPECT_TRUE(frame.video.adaptive_pacing_enabled);
   EXPECT_FALSE(deck.video.adaptive_pacing_enabled);
   EXPECT_FALSE(pyro.video.adaptive_pacing_enabled);
+}
+TEST(VideoPacingIntegration, XrParityReservationBelongsToTheNegotiatedSession) {
+  reset(400000);
+  config_t ordinary, resilient;
+  resilient.fec_percentage = 30;
+  const auto baseline = pacing_reservation_for_config(ordinary);
+  const auto robust = pacing_reservation_for_config(resilient);
+  EXPECT_GT(robust.packets_per_second, baseline.packets_per_second);
+  EXPECT_GT(robust.send_ns_per_second, baseline.send_ns_per_second);
+  ordinary.monitor.videoFormat = resilient.monitor.videoFormat = pyrowave::protocol::BITSTREAM_FORMAT;
+  EXPECT_EQ(pacing_reservation_for_config(ordinary).packets_per_second,
+            pacing_reservation_for_config(resilient).packets_per_second);
 }
 TEST(VideoPacingIntegration, RejectsInfeasibleStartBeforePublishing) {
   reset(165000);

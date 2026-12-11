@@ -218,10 +218,12 @@ int main(int argc, char **argv) {
     key(a, 124, true); assert(!held(a, 1) && platf::keyboard_events.empty());
   } else if (test == "video_packets_are_isolated_across_startup_snapshots") {
     rtsp_stream::launch_session_t pending {};
-    pending.video_packets = {true, 16};
+    pending.video_packets = {true, 16, 30, config::xr_profile_e::resilient};
+    pending.mic_opus_allowed = true;
     auto frame = pending.clone_for_startup();
     auto pyro_startup = pending.clone_for_startup();
     pending.video_packets = {};
+    pending.mic_opus_allowed = false;
     auto other = pending.clone_for_startup();
     stream::config_t negotiated {};
     auto a = stream::session::alloc(negotiated, *frame);
@@ -229,6 +231,9 @@ int main(int argc, char **argv) {
     assert(stream::session::start(*a, "127.0.0.1") == -1);
     assert(stream::session::start(*b, "127.0.0.1") == -1);
     assert(a->video.adaptive_pacing_enabled && a->video.packets.batch_kib == 16);
+    assert(a->video.packets.fec_percentage == 30 && a->video.packets.profile == config::xr_profile_e::resilient);
+    assert(b->video.packets.fec_percentage == 20 && b->video.packets.profile == config::xr_profile_e::none);
+    assert(frame->mic_opus_allowed && !other->mic_opus_allowed);
     assert(!b->video.adaptive_pacing_enabled && b->video.packets.batch_kib == 64);
     negotiated.monitor.videoFormat = pyrowave::protocol::BITSTREAM_FORMAT;
     auto pyro = stream::session::alloc(negotiated, *pyro_startup);

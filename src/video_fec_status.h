@@ -165,12 +165,31 @@ namespace stream::pacing {
       // These best-effort reports infer recovery, not a successful decode.
       const std::uint32_t received = std::uint32_t(status->received_data) + status->received_parity;
       if (received < status->data) {
+        ++unrecoverable_blocks_;
+        if (!entry->failed) {
+          entry->failed = true;
+          ++unrecoverable_frames_;
+        }
         return fec_report_t {status->frame, fec_block_t::unrecoverable_block()};
       }
       if (status->received_data < status->data) {
+        ++recovered_blocks_;
         return fec_report_t {status->frame, fec_block_t::recovered_block(std::uint16_t(status->data - status->received_data), status->data)};
       }
       return fec_report_t {status->frame, fec_block_t::clean_block()};
+    }
+
+    // Best-effort feedback, distinct from legacy loss reports and decoder drops.
+    std::uint64_t recovered_blocks() const {
+      return recovered_blocks_;
+    }
+
+    std::uint64_t unrecoverable_blocks() const {
+      return unrecoverable_blocks_;
+    }
+
+    std::uint64_t unrecoverable_frames() const {
+      return unrecoverable_frames_;
     }
 
     std::uint64_t reports() const {
@@ -190,9 +209,13 @@ namespace stream::pacing {
       std::uint32_t index;
       std::uint8_t blocks;  ///< Bitmask of block indexes already reported.
       std::uint8_t block_count;
+      bool failed = false;
     };
 
     std::vector<frame_t> frames_;
+    std::uint64_t recovered_blocks_ {};
+    std::uint64_t unrecoverable_blocks_ {};
+    std::uint64_t unrecoverable_frames_ {};
     std::uint64_t reports_ {};
     std::uint64_t invalid_reports_ {};
     std::uint64_t duplicate_reports_ {};

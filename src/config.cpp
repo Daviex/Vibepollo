@@ -2650,7 +2650,7 @@ namespace config {
     std::mutex g_runtime_overrides_mutex;
     std::unordered_map<std::string, std::string> g_runtime_config_overrides;
 
-    constexpr const char *session_keys[] = {"guide_button_key", "guide_button_controller", "host_adaptive_pacing", "video_max_batch_size_kb"};
+    constexpr const char *session_keys[] = {"guide_button_key", "guide_button_controller", "host_adaptive_pacing", "video_max_batch_size_kb", "fec_percentage"};
     std::mutex g_session_config_mutex;
     std::unordered_map<std::string, std::string> g_base_session_vars;
 
@@ -2774,7 +2774,6 @@ namespace config {
         // Stream audio/video and display automation
         "audio_sink",
         "audio_sink_capture_only",
-        "xr_microphone",
         "virtual_sink",
         "stream_audio",
         "adapter_name",
@@ -3228,6 +3227,23 @@ namespace config {
   ) {
     auto vars = session_config_vars(app_overrides, client_overrides);
     video_packet_config_t result;
+    // The profile is a paired-device choice, never inferred from the name,
+    // microphone, gaze consent, or an unauthenticated launch parameter.
+    if (const auto it = client_overrides.find("xr_stream_profile"); it != client_overrides.end()) {
+      if (it->second == "balanced") result.profile = xr_profile_e::balanced;
+      if (it->second == "resilient") result.profile = xr_profile_e::resilient;
+    }
+    if (result.profile != xr_profile_e::none) {
+      // Device-specific values win. Removing the profile restores the exact
+      // previous file/CLI/app choices without writing any synthetic overrides.
+      result.adaptive = true;
+      result.batch_kib = 16;
+      result.fec_percentage = result.profile == xr_profile_e::resilient ? 30 : 20;
+      for (const auto key : {"host_adaptive_pacing", "video_max_batch_size_kb", "fec_percentage"}) {
+        if (!client_overrides.contains(key)) vars.erase(key);
+      }
+    }
+    int_between_f(vars, "fec_percentage", result.fec_percentage, {1, 255});
     bool_f(vars, "host_adaptive_pacing", result.adaptive);
     int_between_f(vars, "video_max_batch_size_kb", result.batch_kib, {0, 64});
     if (result.batch_kib != 16 && result.batch_kib != 32) {

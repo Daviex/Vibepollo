@@ -12,7 +12,9 @@
 #include <cstring>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <unordered_map>
 #include <thread>
 
 namespace xr_mic {
@@ -22,6 +24,13 @@ namespace xr_mic {
   constexpr int sample_rate = 48000;
   constexpr int frame_samples = 960;
   using clock = std::chrono::steady_clock;
+
+  // Absence inherits the host master. An explicit grant cannot turn on
+  // a disabled host or override a denial from the other layer.
+  inline bool allows(const std::unordered_map<std::string, std::string> &overrides) {
+    const auto it = overrides.find("xr_microphone");
+    return it == overrides.end() || it->second == "true" || it->second == "1" || it->second == "enabled";
+  }
 
   inline bool negotiated(bool offered, std::string_view answer, bool encrypted_v2, bool game, bool can_launch) {
     return offered && answer == "1" && encrypted_v2 && game && can_launch;

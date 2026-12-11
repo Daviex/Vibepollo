@@ -128,6 +128,23 @@ TEST(VideoFecStatusTracker, CountsEachBlockOnce) {
   EXPECT_EQ(tracker.invalid_reports(), 1u);
 }
 
+TEST(VideoFecStatusTracker, CountsEachFailedFrameOnceEvenWhenReportsArriveOutOfOrder) {
+  fec_report_tracker_t tracker;
+  const auto failed = report(30, 10, 2, 6, 2, 20, 2, 3);
+  EXPECT_TRUE(tracker.record(failed, 31));
+  EXPECT_FALSE(tracker.record(failed, 31));
+  EXPECT_TRUE(tracker.record(report(31, 10, 3, 9, 1, 30, 0, 1), 31));
+  EXPECT_TRUE(tracker.record(report(30, 10, 2, 7, 2, 20, 0, 3), 31));
+  EXPECT_TRUE(tracker.record(report(30, 10, 2, 10, 0, 20, 1, 3), 31));
+  EXPECT_FALSE(tracker.record(failed, 29));
+  EXPECT_EQ(tracker.reports(), 6u);
+  EXPECT_EQ(tracker.duplicate_reports(), 1u);
+  EXPECT_EQ(tracker.invalid_reports(), 1u);
+  EXPECT_EQ(tracker.recovered_blocks(), 1u);
+  EXPECT_EQ(tracker.unrecoverable_blocks(), 2u);
+  EXPECT_EQ(tracker.unrecoverable_frames(), 1u);
+}
+
 TEST(VideoFecStatusTracker, RejectsUnsentStaleAndInvalidReports) {
   fec_report_tracker_t tracker;
   const auto block = report(500, 10, 2, 9, 2, 20, 0, 1);

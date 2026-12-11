@@ -221,6 +221,7 @@ namespace rtsp_stream {
     snapshot->client_name = client_name;
     snapshot->gaze_roi_allowed = gaze_roi_allowed;
     snapshot->gaze_roi_offered = gaze_roi_offered;
+    snapshot->mic_opus_allowed = mic_opus_allowed;
     snapshot->mic_opus_offered = mic_opus_offered;
     snapshot->mic_opus_accepted = mic_opus_accepted;
     snapshot->audio_codec_offered = audio_codec_offered;
@@ -2162,7 +2163,7 @@ namespace rtsp_stream {
       }
     }
 
-    session->mic_opus_offered = xr_mic::enabled.load() && !session->input_only &&
+    session->mic_opus_offered = session->mic_opus_allowed && xr_mic::enabled.load() && !session->input_only &&
                                 session->role == remote_session::role_e::game &&
                                 (session->perm & crypto::PERM::launch) != crypto::PERM::_no;
     if (session->mic_opus_offered) {
@@ -2377,6 +2378,7 @@ namespace rtsp_stream {
     args.try_emplace("x-nv-video[0].clientRefreshRateX100"sv, "0"sv);
 
     stream::config_t config {};
+    config.fec_percentage = session->video_packets.fec_percentage;
     config.gen1_framegen_fix = false;
     config.gen2_framegen_fix = false;
     config.frame_generation_enabled = false;
@@ -2702,8 +2704,8 @@ namespace rtsp_stream {
       // traffic doesn't exceed the user's selected bitrate when the FEC shards are included.
       // PyroWave only adds parity to its few critical packets (see stream.cpp), so it
       // reserves its baseline parity and packet overhead in the per-frame budget.
-      if (config::stream.fec_percentage <= 80 && !pyrowave_session) {
-        configuredBitrateKbps /= 100.f / (100 - config::stream.fec_percentage);
+      if (config.fec_percentage <= 80 && !pyrowave_session) {
+        configuredBitrateKbps /= 100.f / (100 - config.fec_percentage);
       }
 
       // Account for the selected audio codec's bitrate without changing the Opus calculation.

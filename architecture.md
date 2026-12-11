@@ -24,12 +24,38 @@ At runtime, Sunshine is fundamentally a set of long-lived service threads (HTTP 
 
 ### Per-client video packet delivery on classic streaming
 
-For launch and resume, `nvhttp.cpp` resolves `host_adaptive_pacing` and
-`video_max_batch_size_kb` from the file and CLI snapshot, then the application
-and the authenticated client. The RTSP startup clone carries both values into
-the video sender. Joining clients can use different settings on a shared capture.
-An existing connection keeps its choices until reconnect. PyroWave uses its own
-pacing. The aggregate bitrate ceiling and admission control remain host-wide.
+For launch and resume, `nvhttp.cpp` resolves adaptive pacing, maximum batch size
+and FEC percentage from the file and CLI snapshot, then the application and
+the authenticated client. A paired device can select `xr_stream_profile` to
+apply defaults before its explicit overrides. Removing the profile restores
+inheritance and leaves the individual overrides intact. Nothing infers the
+profile from a device name or grants access to gaze or microphone data.
+
+| Device profile | Adaptive packet pacing | Batch limit | FEC |
+| --- | --- | --- | --- |
+| Inherit (missing or unknown) | Host or app | Host or app | Host or app |
+| `balanced` | On | 16 KiB | 20% |
+| `resilient` | On | 16 KiB | 30% |
+
+The RTSP startup clone carries these settings to the sender. The same FEC
+value drives encoder budgeting at ANNOUNCE, admission, the adaptive rate
+floor and packetization. At 40,000 kbps with 512 kbps audio and 500 kbps
+overhead, those profiles leave 30,988 and 26,988 kbps for the encoder.
+Higher parity trades picture detail for a better chance of recovering missing
+packets. Burst losses can still exceed the protection of a block.
+
+Joining clients can use different settings on a shared capture. An existing
+connection keeps its choices until reconnect. PyroWave retains its own pacing
+and parity policy. The aggregate bitrate ceiling and admission remain host-wide.
+
+Ordinary video logs `Video delivery` at startup and `Video recovery` after
+the control thread exits. The latter counts validated SS_FRAME_FEC_STATUS
+reports by block, plus unique frames with at least one unrecoverable block.
+Each block counts once across duplicates within the 1,024-frame window.
+These reports can be lost. They neither prove successful decoding nor measure
+the host's source cadence. Keep them separate from local send failures and
+legacy client loss reports. Compare the same game, path and scene at the same
+requested bitrate, resolution and frame rate before keeping a profile.
 
 ### Steam Frame gaze ROI on classic streaming
 
@@ -56,7 +82,11 @@ OpenXR compositor foveation.
 
 ### Steam Frame microphone on Windows
 
-The host Audio setting xr_microphone defaults to off. When enabled, a game
+The host Audio setting xr_microphone defaults to off. Each application and
+paired device can independently veto it for the next launch or resume. An
+explicit grant cannot bypass a disabled host. The permission is cloned into
+the RTSP startup session, so joining a shared capture never borrows the
+owner's device permission. When enabled at all layers, a game
 client with launch permission can accept the SDP attribute
 x-ss-audio[0].micOpus:1 over encrypted control protocol 13 with SS_ENC_CONTROL_V2.
 Encrypted message 0x5511 contains a little-endian 16-bit sequence and a single
